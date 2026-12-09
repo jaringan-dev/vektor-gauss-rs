@@ -5,7 +5,7 @@ mod indicators;
 mod regime;
 mod series;
 
-pub use indicators::{compute_indicators, Indicators, Trend as PriceTrend};
+pub use indicators::{compute_indicators, compute_indicators_with, Indicators, TechParams, Trend as PriceTrend};
 pub use regime::{is_liquid, regime, Regime};
 pub use series::{adjusted_series, AdjBar};
 

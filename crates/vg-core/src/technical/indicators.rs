@@ -1,6 +1,35 @@
 use super::params::*;
 use super::series::AdjBar;
 
+/// The tunable numbers of section C. `Default` is the proposal in `V2-ALGORITHMS.md`; freezing means fixing and hashing
+/// these. `compute_indicators` always uses the default; `compute_indicators_with` exists for the frequency count (F.4).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TechParams {
+    pub ema_fast: usize,
+    pub ema_slow: usize,
+    pub bbw_period: usize,
+    pub squeeze_lookback: usize,
+    pub squeeze_percentile: f64,
+    pub squeeze_recent_days: usize,
+    pub breakout_lookback: usize,
+    pub overextended_atr: f64,
+}
+
+impl Default for TechParams {
+    fn default() -> Self {
+        Self {
+            ema_fast: EMA_FAST,
+            ema_slow: EMA_SLOW,
+            bbw_period: BBW_PERIOD,
+            squeeze_lookback: SQUEEZE_LOOKBACK,
+            squeeze_percentile: SQUEEZE_PERCENTILE,
+            squeeze_recent_days: SQUEEZE_RECENT_DAYS,
+            breakout_lookback: BREAKOUT_LOOKBACK,
+            overextended_atr: OVEREXTENDED_ATR,
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Trend {
     Up,
@@ -42,16 +71,16 @@ pub(super) fn ema(values: &[f64], n: usize) -> Option<f64> {
 }
 
 /// 4 x population standard deviation over the mean of the 20 closes ending at `end` (exclusive index end).
-fn bbw(closes: &[f64], end: usize) -> Option<f64> {
-    if end < BBW_PERIOD {
+fn bbw(closes: &[f64], end: usize, period: usize) -> Option<f64> {
+    if end < period {
         return None;
     }
-    let w = &closes[end - BBW_PERIOD..end];
-    let mean = w.iter().sum::<f64>() / BBW_PERIOD as f64;
+    let w = &closes[end - period..end];
+    let mean = w.iter().sum::<f64>() / period as f64;
     if mean == 0.0 {
         return None;
     }
-    let var = w.iter().map(|c| (c - mean).powi(2)).sum::<f64>() / BBW_PERIOD as f64;
+    let var = w.iter().map(|c| (c - mean).powi(2)).sum::<f64>() / period as f64;
     Some(4.0 * var.sqrt() / mean)
 }
 
@@ -65,23 +94,29 @@ pub(super) fn percentile(values: &[f64], q: f64) -> f64 {
 }
 
 /// `bbw20` of session `i` against the 10th percentile of `bbw20` of the 60 sessions before it.
-fn squeeze_at(closes: &[f64], i: usize) -> Option<bool> {
-    let now = bbw(closes, i + 1)?;
-    if i < SQUEEZE_LOOKBACK {
+fn squeeze_at(closes: &[f64], i: usize, p: &TechParams) -> Option<bool> {
+    let now = bbw(closes, i + 1, p.bbw_period)?;
+    if i < p.squeeze_lookback {
         return None;
     }
-    let prior: Option<Vec<f64>> = (i - SQUEEZE_LOOKBACK..i).map(|j| bbw(closes, j + 1)).collect();
-    Some(now <= percentile(&prior?, SQUEEZE_PERCENTILE))
+    let prior: Option<Vec<f64>> = (i - p.squeeze_lookback..i)
+        .map(|j| bbw(closes, j + 1, p.bbw_period))
+        .collect();
+    Some(now <= percentile(&prior?, p.squeeze_percentile))
 }
 
 pub fn compute_indicators(series: &[AdjBar]) -> Indicators {
+    compute_indicators_with(series, &TechParams::default())
+}
+
+pub fn compute_indicators_with(series: &[AdjBar], p: &TechParams) -> Indicators {
     let n = series.len();
     let mut out = Indicators::default();
     let Some(last) = series.last() else { return out };
     let closes: Vec<f64> = series.iter().map(|b| b.close).collect();
     out.close = Some(last.close);
-    out.ema20 = ema(&closes, EMA_FAST);
-    out.ema50 = ema(&closes, EMA_SLOW);
+    out.ema20 = ema(&closes, p.ema_fast);
+    out.ema50 = ema(&closes, p.ema_slow);
 
     // ATR on adjusted prices: mean of the last 14 true ranges, at least 10.
     let trs: Vec<f64> = series
@@ -107,17 +142,17 @@ pub fn compute_indicators(series: &[AdjBar]) -> Indicators {
         });
     }
 
-    out.bbw20 = bbw(&closes, n);
-    out.squeeze = squeeze_at(&closes, n - 1);
-    if n >= SQUEEZE_LOOKBACK + BBW_PERIOD + SQUEEZE_RECENT_DAYS {
-        out.squeeze_recent = (1..=SQUEEZE_RECENT_DAYS)
-            .map(|k| squeeze_at(&closes, n - 1 - k))
+    out.bbw20 = bbw(&closes, n, p.bbw_period);
+    out.squeeze = squeeze_at(&closes, n - 1, p);
+    if n >= p.squeeze_lookback + p.bbw_period + p.squeeze_recent_days {
+        out.squeeze_recent = (1..=p.squeeze_recent_days)
+            .map(|k| squeeze_at(&closes, n - 1 - k, p))
             .try_fold(false, |acc, s| s.map(|s| acc || s));
     }
 
     // Support and resistance: the 20 sessions BEFORE today.
-    if n > BREAKOUT_LOOKBACK {
-        let prior = &series[n - 1 - BREAKOUT_LOOKBACK..n - 1];
+    if n > p.breakout_lookback {
+        let prior = &series[n - 1 - p.breakout_lookback..n - 1];
         let r = prior.iter().map(|b| b.high).fold(f64::NEG_INFINITY, f64::max);
         let s = prior.iter().map(|b| b.low).fold(f64::INFINITY, f64::min);
         out.r20 = Some(r);
@@ -129,7 +164,7 @@ pub fn compute_indicators(series: &[AdjBar]) -> Indicators {
         if atr > 0.0 {
             let x = (last.close - e20) / atr;
             out.extension = Some(x);
-            out.overextended = Some(x >= OVEREXTENDED_ATR);
+            out.overextended = Some(x >= p.overextended_atr);
         }
     }
 

@@ -1,0 +1,145 @@
+#!/usr/bin/env bash
+# local/vg: run the project on this laptop against a LOCAL Postgres database. A sandbox: nothing here is forward evidence. See local/README.md.
+#   init              create database vg_rs_local, the tables, schema v2, roles (idempotent); writes local/.env (git-ignored)
+#   load [--reload]   load the exports in ~/vg-data (prices, flow, broker ladders) into the local database
+#   sync [--from D]   fetch sessions newer than the local data from the VPS, READ ONLY over ssh (sql/local_sync.sql); --from D replaces sessions >= D
+#   record [D] [--dry-run]   run vg-record for a session against the local database
+#   check             row counts against the export files, date range, v2 rows
+#   status | psql     one-screen summary | open psql on the local database
+set -euo pipefail
+root=$(cd "$(dirname "$0")/.." && pwd); cd "$root"
+export PATH="$HOME/.cargo/bin:$PATH"
+DB="${VG_LOCAL_DB:-vg_rs_local}"
+DATA="${VG_DATA_DIR:-$HOME/vg-data}"
+ENVF=local/.env
+mkdir -p local/tmp
+
+die() { echo "local/vg: $*" >&2; exit 1; }
+sql() { psql -X -q -v ON_ERROR_STOP=1 -d "$DB" "$@"; }          # as the local superuser over the unix socket
+adm() { psql -X -q -v ON_ERROR_STOP=1 -d postgres "$@"; }
+loadenv() { [ -f "$ENVF" ] || die "no $ENVF: run 'local/vg init' first"; set -a; . "$ENVF"; set +a; }
+has_role() { [ "$(adm -At -c "select count(*) from pg_roles where rolname='$1'")" = 1 ]; }
+
+cmd_init() {
+  [ "$(adm -At -c "select count(*) from pg_database where datname='$DB'")" = 1 ] || createdb "$DB"
+  adm -c "COMMENT ON DATABASE $DB IS 'LOCAL SANDBOX of vektor-gauss-rs: rows are NOT forward evidence'"
+  if [ "$(sql -At -c "select count(*) from information_schema.tables where table_schema='public' and table_name='price_bars'")" = 0 ]; then
+    sql -f sql/local_tables.sql
+  fi
+  has_role vg_ro || adm -c "CREATE ROLE vg_ro NOLOGIN"
+  if [ "$(sql -At -c "select count(*) from pg_namespace where nspname='v2'")" = 0 ]; then
+    has_role vg_v2 && die "role vg_v2 exists but schema v2 does not (a half-finished init?); drop the role or the database and run init again"
+    sql -f sql/v2_schema.sql
+    has_role vg_rec_ro && die "role vg_rec_ro already exists without schema v2"
+    sql -f sql/v2_reader_role.sql
+    sql -c "GRANT SELECT ON public.local_broker_names TO vg_rec_ro"
+    rm -f "$ENVF"
+  fi
+  if [ ! -f "$ENVF" ]; then
+    local a b; a=$(openssl rand -hex 16); b=$(openssl rand -hex 16)
+    printf "ALTER ROLE vg_v2 LOGIN PASSWORD '%s';\nALTER ROLE vg_rec_ro LOGIN PASSWORD '%s';\n" "$a" "$b" | adm -f - >/dev/null
+    umask 077
+    cat > "$ENVF" <<ENV
+VG_RO_URL=postgresql://vg_rec_ro:$b@127.0.0.1:5432/$DB
+VG_V2_URL=postgresql://vg_v2:$a@127.0.0.1:5432/$DB
+VG_SSH="-i $HOME/.ssh/vg_helipod -o IdentitiesOnly=yes -o BatchMode=yes ubuntu@vektorgauss.biz.id"
+ENV
+    chmod 600 "$ENVF"
+  fi
+  echo "local database $DB ready (tables, schema v2, roles). Credentials in $ENVF."
+}
+
+# $1 = shell command that prints an export stream (sections "#name" ... "#end"); every section found is merged, existing rows are kept.
+ingest() {
+  local src="$1"
+  sql -c "SET client_min_messages = warning; DROP SCHEMA IF EXISTS stg CASCADE; CREATE SCHEMA stg;
+    CREATE UNLOGGED TABLE stg.brokers(code text, name text);
+    CREATE UNLOGGED TABLE stg.cal(d date);
+    CREATE UNLOGGED TABLE stg.price(d date, ticker text, close numeric, prev numeric, high numeric, low numeric, volume numeric, value numeric, tier smallint);
+    CREATE UNLOGGED TABLE stg.ihsg(d date, close numeric);
+    CREATE UNLOGGED TABLE stg.flow(d date, ticker text, bpi3 numeric, overlap smallint);
+    CREATE UNLOGGED TABLE stg.levels(d date, ticker text, side char(1), rank smallint, code text, val numeric, vol numeric, freq numeric, avg_price numeric)"
+  local pair sec tbl
+  for pair in brokers:brokers cal:cal price:price ihsg:ihsg flow:flow levels:levels; do
+    sec=${pair%%:*}; tbl=${pair##*:}
+    eval "$src" | awk -v s="$sec" '/^#/{cur=substr($0,2);next} cur==s' | sql -c "\\copy stg.$tbl FROM STDIN"
+  done
+  sql -c "
+    INSERT INTO local_broker_names SELECT code, name FROM stg.brokers ON CONFLICT DO NOTHING;
+    INSERT INTO trading_calendar(session_date, confirmed_by) SELECT d, 'local_export' FROM stg.cal ON CONFLICT DO NOTHING;
+    INSERT INTO price_bars(session_date, ticker, prev, high, low, close, volume, value, source, source_tier)
+      SELECT d, ticker, prev, high, low, close, volume, value, 'local_export', coalesce(tier, 0) FROM stg.price ON CONFLICT DO NOTHING;
+    INSERT INTO index_bars(session_date, index_code, close, source, source_tier) SELECT d, 'COMPOSITE', close, 'local_export', 3 FROM stg.ihsg ON CONFLICT DO NOTHING;
+    INSERT INTO signal_components(session_date, ticker, bpi3, bpi_overlap3, data_flags) SELECT d, ticker, bpi3, overlap, '{local_export}' FROM stg.flow ON CONFLICT DO NOTHING;
+    INSERT INTO broker_levels(session_date, ticker, side, rank, broker_code, val, vol, freq, avg_price, source, source_tier)
+      SELECT d, ticker, side, rank, code, val, vol, freq, avg_price, 'local_export', 3 FROM stg.levels ON CONFLICT DO NOTHING;
+    SET client_min_messages = warning; DROP SCHEMA stg CASCADE"
+  sql -c "ANALYZE"
+}
+
+cmd_load() {
+  [ "$(sql -At -c "select count(*) from price_bars")" = 0 ] || {
+    [ "${1:-}" = "--reload" ] || die "price_bars is not empty; use 'load --reload' to empty the five tables and load again"
+    sql -c "TRUNCATE price_bars, index_bars, signal_components, broker_levels, trading_calendar, local_broker_names"
+  }
+  [ -f "$DATA/freq_prices_1100s.tsv.gz" ] && [ -f "$DATA/broker_levels_full.tsv.gz" ] || die "exports missing in $DATA (see data/MANIFEST.tsv and sql/)"
+  echo "loading prices, flow, calendar from freq_prices_1100s ..."; ingest "zcat '$DATA/freq_prices_1100s.tsv.gz'"
+  echo "loading broker ladders (14 million rows, a few minutes) ..."; ingest "zcat '$DATA/broker_levels_full.tsv.gz'"
+  cmd_check
+}
+
+sec_count() { zcat "$1" | awk -v s="$2" '/^#/{cur=substr($0,2);next} cur==s' | wc -l; }
+cmd_check() {
+  local f="$DATA/freq_prices_1100s.tsv.gz" b="$DATA/broker_levels_full.tsv.gz" last ok=1
+  last=$(zcat "$f" | awk '/^#/{cur=substr($0,2);next} cur=="cal"{d=$1} END{print d}')
+  echo "export files end at $last; comparing rows up to that date"
+  cmp() { local name="$1" want="$2" got="$3"; if [ "$want" = "$got" ]; then echo "  ok    $name: $got"; else echo "  DIFF  $name: file $want, database $got"; ok=0; fi; }
+  cmp trading_calendar "$(sec_count "$f" cal)" "$(sql -At -c "select count(*) from trading_calendar where session_date <= '$last'")"
+  cmp price_bars "$(sec_count "$f" price)" "$(sql -At -c "select count(*) from price_bars where session_date <= '$last'")"
+  cmp index_bars "$(sec_count "$f" ihsg)" "$(sql -At -c "select count(*) from index_bars where session_date <= '$last'")"
+  cmp signal_components "$(sec_count "$f" flow)" "$(sql -At -c "select count(*) from signal_components where session_date <= '$last'")"
+  cmp broker_levels "$(sec_count "$b" levels)" "$(sql -At -c "select count(*) from broker_levels where session_date <= '$last'")"
+  [ "$ok" = 1 ] && echo "CHECK OK" || { echo "CHECK FAILED"; return 1; }
+}
+
+cmd_sync() {
+  loadenv
+  local from="" since out
+  [ "${1:-}" = "--from" ] && { from="${2:-}"; [[ "$from" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || die "--from needs YYYY-MM-DD"; }
+  if [ -n "$from" ]; then
+    sql -c "DELETE FROM broker_levels WHERE session_date >= '$from'; DELETE FROM signal_components WHERE session_date >= '$from'; DELETE FROM index_bars WHERE session_date >= '$from'; DELETE FROM price_bars WHERE session_date >= '$from'; DELETE FROM trading_calendar WHERE session_date >= '$from'"
+  fi
+  since=$(sql -At -c "select max(session_date) from trading_calendar"); [[ "$since" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || die "the local database is empty: run 'local/vg load' first"
+  out="local/tmp/sync.$$.tsv"
+  echo "fetching sessions after $since (read-only on the VPS) ..."
+  # shellcheck disable=SC2086
+  ssh $VG_SSH "sudo -n -u postgres psql -X -q -At -v ON_ERROR_STOP=1 -v since=$since -d vektorgauss" < sql/local_sync.sql > "$out"
+  [ "$(tail -n 1 "$out")" = "#end" ] || { rm -f "$out"; die "the export did not finish (no #end line)"; }
+  echo "  $(awk '/^#/{cur=substr($0,2);next} cur=="cal"' "$out" | wc -l) new sessions"
+  ingest "cat '$out'"; rm -f "$out"
+  echo "local data now ends at $(sql -At -c "select max(session_date) from trading_calendar")"
+}
+
+cmd_record() {
+  loadenv
+  local date="" dry=""; for a in "$@"; do case "$a" in --dry-run) dry="--dry-run" ;; *) date="$a" ;; esac; done
+  [ -x target/release/vg-record ] || cargo build -q --release -p vg-record
+  # shellcheck disable=SC2086
+  target/release/vg-record record ${date:+--date "$date"} $dry
+}
+
+cmd_status() {
+  echo "database: $DB ($(sql -At -c "select shobj_description(oid,'pg_database') from pg_database where datname='$DB'"))"
+  sql -At -F ' | ' -c "select 'sessions', count(*), min(session_date), max(session_date) from trading_calendar" -c "select 'price_bars', count(*) from price_bars" -c "select 'broker_levels', count(*) from broker_levels" -c "select 'signal_components (bpi3)', count(*) from signal_components" -c "select 'v2.setup_snapshot', count(*), coalesce(max(session_date)::text,'-') from v2.setup_snapshot" -c "select 'v2.recorder_runs', count(*) from v2.recorder_runs"
+}
+
+case "${1:-}" in
+  init) cmd_init ;;
+  load) shift; cmd_load "$@" ;;
+  sync) shift; cmd_sync "$@" ;;
+  record) shift; cmd_record "$@" ;;
+  check) cmd_check ;;
+  status) cmd_status ;;
+  psql) exec psql -d "$DB" ;;
+  *) sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
+esac

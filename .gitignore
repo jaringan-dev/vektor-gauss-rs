@@ -15,3 +15,7 @@ data/*
 !data/README.md
 !data/MANIFEST.tsv
 docs/.kb/
+
+# local sandbox (local/vg): credentials and temporary files
+local/.env
+local/tmp/

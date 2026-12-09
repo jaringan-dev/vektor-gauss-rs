@@ -149,3 +149,11 @@ Verifikasi (semua uji tulis di transaksi yang di-rollback; sisa baris 0/0/0): `v
 ## 2026-12-09: Role baca `vg_rec_ro` terpasang
 
 Atas pilihan pemilik (role baru, `vg_ro` tidak diubah), `sql/v2_reader_role.sql` (sha256 dimulai `7e9b9706...`) dijalankan sekali sebagai postgres; role belum ada sebelumnya. Sandi dibuat di VPS dan ditambahkan sebagai `VG_RO_URL` ke `/home/ubuntu/.vg-record.env` (0600). Verifikasi sebagai `vg_rec_ro` lewat TCP: membaca `trading_calendar` (terakhir 2026-12-09), `price_bars` (945 baris), `signal_components` (360 dengan bpi3), `broker_levels` (360 ticker dengan pembeli 1-3) dan `v2.recorder_runs`; **ditolak** membaca tabel lain (`run_log`), menulis `v2` atau `public`, dan `UPDATE` bahkan dalam transaksi `READ WRITE` (tidak ada hak).
+
+## 2026-12-10: Tahap 4.4 selesai (dry-run di DB hidup, `PgSource` pertama kali jalan nyata)
+
+`rustup target add x86_64-unknown-linux-musl` di laptop, lalu `cargo build --release --target x86_64-unknown-linux-musl -p vg-record`: biner statis 2,2 MB (sha256 dimulai `6777356c...`), disalin ke `/home/ubuntu/vg-record/vg-record` (folder baru; tidak ada yang lain di VPS disentuh). Dry-run memakai `vg_rec_ro` lewat TCP loopback: 3,3 detik, memori puncak 216 MB (RAM tersedia 2,3 GB), dijalankan dengan `nice -n 10`.
+
+**Hasil sama dengan paritas lokal (ekspor) pada lima sesi:** 2026-12-09 A 23, B 0, C 0; 2026-11-27 A 26, B 1 (AVIA), C 2; 2026-11-30 A 18, B 1 (ITMG), C 4; 2026-12-02 A 11, B 1 (FPNI), C 4; 2026-12-04 A 18, B 0, C 2. Zona D.3 tercetak untuk setiap B (misal AVIA 316-324, stop 304). Sabtu 2026-12-05 dan 2026-12-11 dilaporkan "bukan hari bursa", keluar 0. Tanpa `--date`, sesi bawaan = hari bursa terakhir sampai hari ini (WIB). Dry-run tidak menulis apa pun (`v2.setup_snapshot` dan `v2.recorder_runs` tetap 0 baris).
+
+Batas yang diketahui: bila baris kalender hari itu tidak pernah muncul (EOD Python gagal total), perekam tidak menulis `missed` karena tidak tahu hari itu hari bursa; ketiadaan baris `recorder_runs` hari itu terlihat pada pemeriksaan pagi di 4.5.

@@ -16,7 +16,7 @@ Dokumen ini DITULIS ULANG di akhir setiap sesi (bukan ditambah). Riwayat ada di 
 
 ## Sekarang
 
-Vektor Gauss v2 (Rust) sedang mengerjakan **tahap 4** (perekam harian). Selesai: 4.0 pra-cek VPS, 4.1 dokumen dan skema, 4.2 perekam inti `vg-record` (paritas persis dengan `freq_count` pada 938 hari: A 18385, B 353, C 2991), 4.3 skema `v2`, role tulis `vg_v2`, dan role baca `vg_rec_ro` terpasang di VPS dan diverifikasi. Per 2026-12-09:
+Vektor Gauss v2 (Rust) sedang mengerjakan **tahap 4** (perekam harian). Selesai: 4.0 pra-cek VPS, 4.1 dokumen dan skema, 4.2 perekam inti `vg-record` (paritas persis dengan `freq_count` pada 938 hari: A 18385, B 353, C 2991), 4.3 skema `v2`, role tulis `vg_v2`, dan role baca `vg_rec_ro` terpasang di VPS dan diverifikasi, 4.4 dry-run di DB hidup (biner musl di `/home/ubuntu/vg-record/vg-record`; hasil sama dengan paritas lokal pada 5 sesi). Per 2026-12-09:
 
 - Tahap 0 sampai 3 selesai: scoring broker, komponen dan 40 tag, pemuat `vg-db`, lapisan teknikal dan setup, hitungan frekuensi lengan A/B/C.
 - Parameter bagian C dan D **dibeku sebagai versi 2.0.0** (tag `freeze-v2.0.0`, lihat [FREEZE-1](registry/FREEZE-1.md)). Mengubah berkas beku = versi baru dan jam uji mulai dari nol.
@@ -25,7 +25,7 @@ Vektor Gauss v2 (Rust) sedang mengerjakan **tahap 4** (perekam harian). Selesai:
 
 ## Berikutnya
 
-Tahap 4.4: dry-run `vg-record` di DB hidup (pertama kali `PgSource` jalan nyata). Lalu 4.5 bangun biner musl, pasang dan nyalakan timer, 4.6 laporan evaluasi dan D.5. Rencana lengkap: [ROADMAP](ROADMAP.md) tahap 4 dan [D-019](DECISIONS.md#d-019-perekam-harian-v2-menulis-ke-skema-v2-di-db-produksi-lewat-role-vg_v2-dijalankan-timer-di-vps).
+Tahap 4.5: unit `systemd` (service + timer, pengguna `ubuntu`, `Nice`, batas memori) yang menjalankan `vg-record record` tiap 15 menit mulai 20:00 sampai 07:00 WIB; satu rekaman nyata pertama, lalu periksa besok pagi sebelum 08:00 bahwa baris `forward` ada. Butuh izin pemilik memasang unit di VPS. Lalu 4.6 laporan evaluasi dan D.5. Rencana lengkap: [ROADMAP](ROADMAP.md) tahap 4 dan [D-019](DECISIONS.md#d-019-perekam-harian-v2-menulis-ke-skema-v2-di-db-produksi-lewat-role-vg_v2-dijalankan-timer-di-vps).
 
 ## Menunggu pemilik
 

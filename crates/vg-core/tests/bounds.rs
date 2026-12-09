@@ -5,7 +5,7 @@ mod common;
 use std::collections::BTreeSet;
 
 use common::*;
-use vg_core::bounds::DEPTH;
+use vg_core::cohort::bounds::DEPTH;
 use vg_core::{cohort_net_bounds, group_net_bounds, roundtrip_floor, BrokerLevelInput};
 
 fn set(codes: &[&'static str]) -> BTreeSet<&'static str> {

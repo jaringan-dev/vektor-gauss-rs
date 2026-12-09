@@ -19,5 +19,9 @@ cargo clippy --all-targets -- -D warnings
 cd parity && cargo build --release && PYTHONPATH=../../vektor-gauss-idx/src python3 compare.py 20000 1
 ```
 
+Susunan `crates/vg-core/src/`: `contracts/` (baris masukan dan hasil), `concentration/` (BPI), `orderflow/` (HAKA/HAKI),
+`cohort/` (daftar broker, rentang pasti, divergensi ritel). `lib.rs` memuat `evaluate_session`. Susunan lengkap yang
+dituju ada di `V2-RUST-DESIGN.md` bagian 3.1.
+
 Memakai nama dari rancangan: `SessionMarketContext`, `BrokerFlowInput`, `DoneLevelInput`, `evaluate_session`.
 Ditambah `BrokerLevelInput` (tangga broker). `BrokerCategory` belum dibuat: scoring hanya memakai daftar kode.

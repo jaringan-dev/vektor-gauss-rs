@@ -1,0 +1,13 @@
+# Throw-away experiment (stage 0b): does a Rust client get through IDX's Cloudflare? Not part of the workspace.
+[package]
+name = "spike-idx"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+wreq = { version = "=6.0.0-rc.31", features = ["cookies", "gzip", "brotli", "deflate", "zstd"] }
+wreq-util = "=3.0.0-rc.14"
+tokio = { version = "1", features = ["rt", "macros", "time"] }
+
+[workspace]

@@ -1,0 +1,13 @@
+# Throw-away experiment (stage 0a): can the disclosure parser be ported? Not part of the workspace.
+[package]
+name = "spike-pdf"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+pdf-extract = "0.12"
+regex = "1"
+serde_json = "1"
+
+[workspace]

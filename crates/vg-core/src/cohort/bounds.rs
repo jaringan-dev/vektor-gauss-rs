@@ -4,7 +4,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::session::{BrokerFlowInput, BrokerLevelInput, Side};
+use crate::contracts::{BrokerFlowInput, BrokerLevelInput, Side};
 
 /// Rungs per side the feed returns; fewer means everyone is visible.
 pub const DEPTH: usize = 25;

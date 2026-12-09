@@ -3,7 +3,7 @@
 mod common;
 
 use common::*;
-use vg_core::brokers::{retail_brokers, RETAIL_BROKERS};
+use vg_core::cohort::brokers::{retail_brokers, RETAIL_BROKERS};
 use vg_core::{
     aggressor_ratio, bandar_power, evaluate_session, foreign_bound_cohort, foreign_institutions,
     net_buyer_concentration, retail_divergence, BrokerFlowInput, BrokerLevelInput, Date, DivergenceState,

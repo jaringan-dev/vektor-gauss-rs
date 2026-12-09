@@ -1,5 +1,6 @@
 target/
 .env
 parity/Cargo.lock
+spikes/*/Cargo.lock
 *.tsv
 __pycache__/

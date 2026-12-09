@@ -2,19 +2,7 @@
 
 use std::collections::BTreeSet;
 
-/// A calendar date. The field order makes the derived ordering chronological.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub struct Date {
-    pub year: i32,
-    pub month: u8,
-    pub day: u8,
-}
-
-impl Date {
-    pub const fn new(year: i32, month: u8, day: u8) -> Self {
-        Self { year, month, day }
-    }
-}
+use crate::contracts::Date;
 
 pub const FOREIGN_BROKERS: [&str; 15] = [
     "AK", "KZ", "YU", "ML", "DB", "RX", "ZP", "BK", "BB", "DR", "MS", "CG", "CS", "AI", "DP",

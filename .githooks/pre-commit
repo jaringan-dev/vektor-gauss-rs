@@ -9,4 +9,5 @@ for f in $(git diff --cached --name-only --diff-filter=AM); do
   size=$(git cat-file -s ":$f" 2>/dev/null || echo 0)
   if [ "$size" -gt 1048576 ]; then echo "refused (over 1 MB): $f"; bad=1; fi
 done
+if git diff --cached --name-only | grep -q '^docs/\|^tools/kb'; then python3 tools/kb.py lint >/dev/null || { echo "docs lint failed: run python3 tools/kb.py lint"; bad=1; }; fi
 [ "$bad" -eq 0 ] || { echo "Data belongs in ~/vg-data, not in git."; exit 1; }

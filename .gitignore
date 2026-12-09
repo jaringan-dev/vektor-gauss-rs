@@ -14,3 +14,4 @@ studies/**/out/
 data/*
 !data/README.md
 !data/MANIFEST.tsv
+docs/.kb/

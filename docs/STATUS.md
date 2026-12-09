@@ -16,21 +16,22 @@ Dokumen ini DITULIS ULANG di akhir setiap sesi (bukan ditambah). Riwayat ada di 
 
 ## Sekarang
 
-Vektor Gauss v2 (Rust) sedang mengerjakan **tahap 4** (perekam harian), dan **perekam sudah berjalan**: timer `vg-record.timer` di VPS menyala 2026-12-10, sesi 2026-12-09 tercatat `forward` (834 saham, A 23, B 0, C 0) pukul 00:15 WIB. Selesai: 4.0 pra-cek VPS, 4.1 dokumen dan skema, 4.2 perekam inti `vg-record` (paritas persis dengan `freq_count` pada 938 hari: A 18385, B 353, C 2991), 4.3 skema `v2`, role tulis `vg_v2`, dan role baca `vg_rec_ro` terpasang di VPS dan diverifikasi, 4.4 dry-run di DB hidup (biner musl di `/home/ubuntu/vg-record/vg-record`; hasil sama dengan paritas lokal pada 5 sesi), 4.5 timer terpasang dan rekaman nyata pertama berhasil. Per 2026-12-09:
+Per 2026-12-10, Vektor Gauss v2 (Rust) berada di **tahap 4 (perekam harian)**, kode selesai, menunggu satu malam pembuktian dan satu persetujuan pemilik.
 
-- Tahap 0 sampai 3 selesai: scoring broker, komponen dan 40 tag, pemuat `vg-db`, lapisan teknikal dan setup, hitungan frekuensi lengan A/B/C.
-- Parameter bagian C dan D **dibeku sebagai versi 2.0.0** (tag `freeze-v2.0.0`, lihat [FREEZE-1](registry/FREEZE-1.md)). Mengubah berkas beku = versi baru dan jam uji mulai dari nol.
-- Periode tersegel 2025 sampai Desember 2026 dibuka **satu kali**: hasil `Inconclusive` (B 153 sinyal, perlu 300), lihat [SEALED-TEST-1](registry/SEALED-TEST-1.md). Jangan diulang.
-- Produksi Python tetap berjalan di VPS sebagai sumber data harian dan acuan paritas baca-saja; tidak ada pekerjaan baru di sana ([D-018](DECISIONS.md#d-018-fokus-ke-rust-dokumen-pindah-ke-repo-ini)).
+- Tahap 0 sampai 3 selesai ([ROADMAP](ROADMAP.md)). Parameter bagian C dan D **beku sebagai 2.0.0** ([FREEZE-1](registry/FREEZE-1.md)): mengubah berkas beku = versi baru dan jam uji mulai dari nol. Periode tersegel 2025 sampai Desember 2026 dibuka **satu kali**, hasil `Inconclusive` ([SEALED-TEST-1](registry/SEALED-TEST-1.md)); jangan diulang.
+- **Perekam berjalan** ([D-019](DECISIONS.md#d-019-perekam-harian-v2-menulis-ke-skema-v2-di-db-produksi-lewat-role-vg_v2-dijalankan-timer-di-vps)): `vg-record.timer` di VPS (tiap 15 menit 20:00 sampai 07:00 WIB) menulis ke skema `v2` lewat role `vg_v2`. Rekaman pertama: sesi 2026-12-09, 834 saham, A 23, B 0, C 0, berlabel `forward`, ditulis 00:15 WIB. Role baca `vg_rec_ro`; biner musl di `/home/ubuntu/vg-record/vg-record`; kredensial di `/home/ubuntu/.vg-record.env` (0600).
+- **`vg-record eval` dan D.5 selesai dan teruji** ([D-020](DECISIONS.md#d-020-evaluasi-forward-dibaca-dari-ekspor-hasil-ditahan-sampai-minimum-d5-diturunkan-bukan-disimpan)): tabel identik dengan `final_test` beku pada 2023-2024 (`parity/eval_vs_final_test.sh`); pada baris forward menolak berjalan sebelum pendaftaran pertanyaan disetujui dan menahan angka return sampai B >= 300 sinyal dan >= 60 hari.
+- Produksi Python tetap berjalan sebagai sumber data harian dan acuan paritas baca-saja; tidak ada pekerjaan baru di sana ([D-018](DECISIONS.md#d-018-fokus-ke-rust-dokumen-pindah-ke-repo-ini)). Belum ada UI Rust; UI ada di tahap 5.
 
 ## Berikutnya
 
-**Pemeriksaan pagi** tiap hari bursa (belum otomatis): jalankan `deploy/check_forward.sql` (cara di berkas itu); tiga bagian harus rapi: percobaan terakhir `ok`, sesi tercatat dengan `forward` = jumlah saham, dan daftar sesi tanpa catatan forward kosong. Malam 2026-12-10 adalah uji sebenarnya pertama: perekam harus menunggu data lengkap dan menulis sebelum 08:00 WIB 2026-12-11. Lalu tahap 4.6: laporan evaluasi (`vg-record eval`) dan D.5. Rencana lengkap: [ROADMAP](ROADMAP.md) tahap 4 dan [D-019](DECISIONS.md#d-019-perekam-harian-v2-menulis-ke-skema-v2-di-db-produksi-lewat-role-vg_v2-dijalankan-timer-di-vps).
+1. **Pemeriksaan pagi pertama yang bermakna: 2026-12-11 setelah 07:00 WIB.** Jalankan `deploy/check_forward.sql` (cara di berkas itu). Harus: sesi 2026-12-10 `ok`, baris `forward` = jumlah saham, waktu tulis pertama sebelum 08:00 WIB, daftar sesi tanpa catatan forward kosong. Ini menentukan apakah tahap 4 dinyatakan selesai (kriteria: sinyal dicatat pada harinya).
+2. Setelah itu tahap 5 (`vg-web`, mulai `/stock`), atau halaman statis ringkasan dari data forward bila pemilik ingin tampilan lebih cepat.
 
 ## Menunggu pemilik
 
-1. Daftarkan pertanyaan tambahan untuk forward, mis. lengan A dibanding semesta likuid? Harus sebelum data forward masuk; tidak mengubah parameter beku.
-2. (Dijawab 2026-12-09; DDL 4.3 sudah dijalankan, [D-019](DECISIONS.md#d-019-perekam-harian-v2-menulis-ke-skema-v2-di-db-produksi-lewat-role-vg_v2-dijalankan-timer-di-vps).) Yang masih perlu: (a) (dijawab: role `vg_rec_ro`, terpasang); (b) (dijawab: timer terpasang). Baru: pemeriksaan pagi masih manual; mau dijadikan otomatis (peringatan bila hari terlewat)?
+1. **Setujui atau ubah [FORWARD-QUESTIONS-1](registry/FORWARD-QUESTIONS-1.md)** (pertanyaan sekunder A dibanding semesta likuid, aturan tidak mengintip, aturan pengamatan ulang). Cara menyetujui: ganti baris `Disetujui pemilik: (menunggu persetujuan)` dengan tanggal. Selama belum, `vg-record eval` pada baris forward menolak berjalan (perekaman tidak terganggu).
+2. Pemeriksaan pagi otomatis (peringatan bila hari terlewat)? Sekarang manual. Bentuk peringatan perlu dipilih (email, atau berkas penanda).
 3. Aturan `is_confirmed` (jendela flow 5 hari): hanya pemilik yang menetapkan.
 4. Syarat 300 sinyal untuk uji forward: pada laju B sekitar 0,33 sampai 0,42 per hari itu butuh sekitar 2,9 sampai 3,7 tahun (estimasi). Terima, turunkan, atau ubah.
 5. Konfirmasi: pengambilan IDX tetap Python (Rust diblok Cloudflare, tahap 0b) dan produksi Python terus berjalan sebagai sumber data.

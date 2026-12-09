@@ -77,23 +77,33 @@ fn status_label(s: SetupStatus) -> &'static str {
 
 /// Rows for every ticker that traded on the session (volume > 0), sorted by ticker.
 pub fn compute_rows(inp: &Inputs) -> Vec<Row> {
-    let Some(&t) = inp.cal.last() else { return Vec::new() };
-    let window = &inp.cal[inp.cal.len().saturating_sub(HISTORY_CAP)..];
+    compute_rows_ref(&inp.cal, &inp.bars, &inp.flow, &inp.buyers)
+}
+
+/// Same as `compute_rows` without owning the data (`cal` ends with the session), so a loop over many days does not copy the price history.
+pub fn compute_rows_ref(
+    cal: &[Date],
+    bars: &BTreeMap<String, BTreeMap<Date, Bar>>,
+    flow: &BTreeMap<String, (f64, usize)>,
+    buyers: &BTreeMap<String, BuyerLadder>,
+) -> Vec<Row> {
+    let Some(&t) = cal.last() else { return Vec::new() };
+    let window = &cal[cal.len().saturating_sub(HISTORY_CAP)..];
     let mut out = Vec::new();
-    for (ticker, tb) in &inp.bars {
+    for (ticker, tb) in bars {
         let Some(b) = tb.get(&t) else { continue };
         if b.volume.is_none_or(|v| v == 0.0) {
             continue;
         }
         let ind = compute_indicators(&adjusted_series(window, tb));
         let liquid = is_liquid(b.value);
-        let flow = inp.flow.get(ticker).copied();
+        let flow = flow.get(ticker).copied();
         let f = flow.map_or(FlowState::Unknown, |(bpi, ov)| flow_state(Some(bpi), Some(ov)));
         let a = arms(f, &ind, liquid);
         let status = setup_status(f, &ind, liquid);
         let zone = if a.b {
             ind.ema20.zip(ind.atr14_ta).map(|(ema20, atr)| {
-                let c3 = inp.buyers.get(ticker).and_then(|l| cost3(l));
+                let c3 = buyers.get(ticker).and_then(|l| cost3(l));
                 let z = entry_zone(c3, ema20, atr);
                 (z.lower, z.upper, z.mid, z.stop)
             })

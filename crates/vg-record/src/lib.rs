@@ -2,6 +2,9 @@
 //! The numbers come only from frozen code (`vg_core::technical`, `vg_core::setup`, parameters 2.0.0); nothing in this crate decides a threshold.
 
 pub mod compute;
+pub mod d5;
+pub mod eval;
+pub mod export;
 pub mod gate;
 pub mod sqlgen;
 

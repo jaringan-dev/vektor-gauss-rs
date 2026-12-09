@@ -2,6 +2,8 @@
 //!
 //!   vg-record record  [--date YYYY-MM-DD] [--dry-run]       one attempt for a session (default: the latest trading day up to today, WIB)
 //!   vg-record parity  --tsv FILE|- [--last N]               rows from an export (sql/freq_prices_*.sql), for parity with examples/freq_count.rs; no database
+//!   vg-record eval    --tsv FILE                            forward evaluation of the recorded rows (sql/forward_export.sql); needs the registry approval line
+//!   vg-record eval    --explore --tsv FILE|- --from D --to D  measurement check on exploration data before 2025 (never the sealed period)
 //!
 //! Environment (never in the repository): VG_RO_URL = libpq URL of role vg_ro (reads), VG_V2_URL = URL of role vg_v2 (writes schema v2 only).
 //! Exit code: 0 = recorded, already recorded, nothing to do, or waiting (the timer tries again); 1 = failed.
@@ -9,26 +11,18 @@
 use std::collections::BTreeMap;
 use std::process::ExitCode;
 
-use vg_core::{Bar, Date};
+use vg_core::setup::FlowState;
+use vg_core::Date;
 use vg_db::{queries, rows, PgSource, Source};
-use vg_record::compute::{arm_counts, compute_rows, Inputs, HISTORY_CAP};
+use vg_record::compute::{arm_counts, compute_rows, compute_rows_ref, Inputs, HISTORY_CAP};
+use vg_record::d5::{self, Life};
+use vg_record::eval::{self, Market, Obs};
+use vg_record::export::{self, parse_date};
 use vg_record::gate::{decide, Counts, Gate};
 use vg_record::sqlgen::{record_sql, run_sql};
 
-fn parse_date(s: &str) -> Result<Date, String> {
-    let p: Vec<&str> = s.split('-').collect();
-    match p.as_slice() {
-        [y, m, d] => Ok(Date::new(
-            y.parse().map_err(|_| format!("bad date {s}"))?,
-            m.parse().map_err(|_| format!("bad date {s}"))?,
-            d.parse().map_err(|_| format!("bad date {s}"))?,
-        )),
-        _ => Err(format!("bad date {s}")),
-    }
-}
-
 fn fmt(d: Date) -> String {
-    format!("{:04}-{:02}-{:02}", d.year, d.month, d.day)
+    export::fmt(d)
 }
 
 fn err<E: std::fmt::Display>(e: E) -> String {
@@ -168,73 +162,169 @@ fn record(args: &[String]) -> Result<ExitCode, String> {
     }
 }
 
-fn num(s: &str) -> Option<f64> {
-    (s != "\\N").then(|| s.parse().unwrap())
+const SEALED_FROM: (i32, u8, u8) = (2025, 1, 1);
+/// Pre-registration of the forward questions; `eval` on forward rows refuses to run until it carries the owner's approval line.
+const FORWARD_REGISTRY: &str = "docs/registry/FORWARD-QUESTIONS-1.md";
+
+fn read_text(path: &str) -> Result<String, String> {
+    let mut text = String::new();
+    if path == "-" {
+        std::io::Read::read_to_string(&mut std::io::stdin(), &mut text).map_err(err)?;
+    } else {
+        text = std::fs::read_to_string(path).map_err(err)?;
+    }
+    Ok(text)
 }
 
 /// Per-day arm counts from an export, through the same `compute_rows` the recorder uses (no buyers: arms do not depend on the zone).
 fn parity(args: &[String]) -> Result<ExitCode, String> {
     let path = arg(args, "--tsv").ok_or("--tsv FILE|- is required")?;
     let last: usize = arg(args, "--last").map_or(Ok(20), |v| v.parse().map_err(|_| "bad --last"))?;
-    let mut text = String::new();
-    if path == "-" {
-        std::io::Read::read_to_string(&mut std::io::stdin(), &mut text).map_err(err)?;
-    } else {
-        text = std::fs::read_to_string(&path).map_err(err)?;
-    }
-    let (mut section, mut cal) = ("", Vec::<Date>::new());
-    let mut bars: BTreeMap<String, BTreeMap<Date, Bar>> = BTreeMap::new();
-    let mut flow: BTreeMap<(Date, String), (f64, usize)> = BTreeMap::new();
-    for line in text.lines() {
-        if let Some(n) = line.strip_prefix('#') {
-            section = Box::leak(n.to_string().into_boxed_str());
-            continue;
-        }
-        let f: Vec<&str> = line.split('\t').collect();
-        match section {
-            "cal" => cal.push(parse_date(f[0])?),
-            "price" => {
-                bars.entry(f[1].to_string()).or_default().insert(
-                    parse_date(f[0])?,
-                    Bar {
-                        close: num(f[2]),
-                        prev: num(f[3]),
-                        high: num(f[4]),
-                        low: num(f[5]),
-                        volume: num(f[6]),
-                        value: num(f[7]),
-                        source_tier: f[8].parse().unwrap_or(0),
-                        ..Bar::default()
-                    },
-                );
-            }
-            "flow" => {
-                if let (Some(b), Some(o)) = (num(f[2]), num(f[3])) {
-                    flow.insert((parse_date(f[0])?, f[1].to_string()), (b, o as usize));
-                }
-            }
-            _ => {}
-        }
-    }
-    cal.sort();
+    let e = export::parse(&read_text(&path)?, |_| true)?;
     println!("date\tA\tB\tC\tB tickers");
-    for i in cal.len().saturating_sub(last)..cal.len() {
-        let t = cal[i];
-        let inp = Inputs {
-            session: Some(t),
-            cal: cal[..=i].to_vec(),
-            bars: bars.clone(),
-            flow: flow
-                .iter()
-                .filter(|((d, _), _)| *d == t)
-                .map(|((_, k), v)| (k.clone(), *v))
-                .collect(),
-            buyers: BTreeMap::new(),
-        };
-        let rows = compute_rows(&inp);
+    for i in e.cal.len().saturating_sub(last)..e.cal.len() {
+        let flow = e.flow.get(&e.cal[i]).cloned().unwrap_or_default();
+        let rows = compute_rows_ref(&e.cal[..=i], &e.bars, &flow, &BTreeMap::new());
         let (a, b, c) = arm_counts(&rows);
         let bt: Vec<&str> = rows.iter().filter(|r| r.arm_b).map(|r| r.ticker.as_str()).collect();
-        println!("{}\t{a}\t{b}\t{c}\t{}", fmt(t), bt.join(","));
+        println!("{}\t{a}\t{b}\t{c}\t{}", export::fmt(e.cal[i]), bt.join(","));
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
+/// `eval --tsv FILE`: forward rows. `eval --explore --tsv FILE|- --from D --to D`: recompute the arms from an export and measure them,
+/// only before the sealed period (this mode never loads data from 2025-01-01 on); it exists to show that this code measures like `final_test`.
+fn eval_cmd(args: &[String]) -> Result<ExitCode, String> {
+    let path = arg(args, "--tsv").ok_or("--tsv FILE|- is required")?;
+    let explore = args.iter().any(|a| a == "--explore");
+    let sealed = Date::new(SEALED_FROM.0, SEALED_FROM.1, SEALED_FROM.2);
+    if !explore {
+        let reg = std::fs::read_to_string(FORWARD_REGISTRY).unwrap_or_default();
+        if !reg
+            .lines()
+            .any(|l| l.trim_start().starts_with("Disetujui pemilik:") && l.chars().any(|c| c.is_ascii_digit()))
+        {
+            return Err(format!(
+                "REFUSED: {FORWARD_REGISTRY} is missing or has no line `Disetujui pemilik: YYYY-MM-DD`. The forward questions must be registered before the first look at forward results (run from the repository root)."
+            ));
+        }
+    }
+    let explore_range = if explore {
+        let from = parse_date(&arg(args, "--from").ok_or("--from is required")?)?;
+        let to = parse_date(&arg(args, "--to").ok_or("--to is required")?)?;
+        if to >= sealed {
+            return Err("REFUSED: --explore never reaches the sealed period (2025-01-01 on); use the recorded forward rows instead".into());
+        }
+        Some((from, to))
+    } else {
+        None
+    };
+    let text = read_text(&path)?;
+    let e = export::parse(&text, |d| !explore || d < sealed)?;
+    drop(text);
+    if e.cal.len() <= eval::HORIZON {
+        return Err("fewer sessions than the horizon: nothing to measure yet".into());
+    }
+    let market = Market::new(&e.cal, &e.bars);
+    let (mut days, mut no_exit, mut bad) = (Vec::<Vec<Obs>>::new(), 0usize, 0usize);
+    let mut first_last = None;
+    let mut lives: Vec<Life> = Vec::new();
+    let mut waiting = 0usize;
+    if explore {
+        let (from, to) = explore_range.ok_or("--explore needs --from and --to")?;
+        let first = e
+            .cal
+            .iter()
+            .position(|d| *d >= from)
+            .ok_or("FROM not in the calendar")?;
+        let last = e
+            .cal
+            .iter()
+            .rposition(|d| *d <= to)
+            .ok_or("TO not in the calendar")?
+            .min(e.cal.len() - 1 - eval::HORIZON);
+        first_last = Some((e.cal[first], e.cal[last]));
+        for i in first..=last {
+            let flow = e.flow.get(&e.cal[i]).cloned().unwrap_or_default();
+            let rows = compute_rows_ref(&e.cal[..=i], &e.bars, &flow, &BTreeMap::new());
+            let (obs, n, b) = eval::observe(
+                &market,
+                i,
+                rows.iter()
+                    .filter(|r| r.liquid)
+                    .map(|r| (r.ticker.as_str(), r.arm_a, r.arm_b, r.arm_c)),
+            );
+            days.push(obs);
+            no_exit += n;
+            bad += b;
+        }
+    } else {
+        let mut by_day: BTreeMap<Date, Vec<&export::SnapRow>> = BTreeMap::new();
+        for r in &e.snap {
+            by_day.entry(r.session).or_default().push(r);
+        }
+        let mut later: BTreeMap<&str, BTreeMap<Date, FlowState>> = BTreeMap::new();
+        for r in &e.snap {
+            later.entry(r.ticker.as_str()).or_default().insert(r.session, r.flow);
+        }
+        for (t, rows) in &by_day {
+            let Some(i) = e.cal.iter().position(|d| d == t) else {
+                continue;
+            };
+            if i + eval::HORIZON >= e.cal.len() {
+                waiting += 1; // t+5 has not happened yet
+            } else {
+                let (obs, n, b) = eval::observe(
+                    &market,
+                    i,
+                    rows.iter()
+                        .filter(|r| r.liquid)
+                        .map(|r| (r.ticker.as_str(), r.a, r.b, r.c)),
+                );
+                days.push(obs);
+                no_exit += n;
+                bad += b;
+                first_last = Some((first_last.map_or(*t, |x: (Date, Date)| x.0), *t));
+            }
+            for r in rows.iter().filter(|r| r.b) {
+                if let (Some(z), Some(tb)) = (r.zone, e.bars.get(&r.ticker)) {
+                    lives.push(d5::lifecycle(
+                        &d5::zone_from(z.0, z.1, z.2, z.3),
+                        i,
+                        &e.cal,
+                        tb,
+                        later.get(r.ticker.as_str()).unwrap_or(&BTreeMap::new()),
+                    ));
+                }
+            }
+        }
+    }
+    let report = eval::evaluate(&days);
+    let (lo, hi) = first_last.map_or(("-".into(), "-".into()), |(a, b)| (export::fmt(a), export::fmt(b)));
+    println!(
+        "# {} evaluation, signal days {lo} .. {hi} ({} measurable days; {waiting} recorded sessions waiting for t+5)\n",
+        if explore { "Exploration" } else { "Forward" },
+        report.days
+    );
+    println!("Entry VWAP t+1, exit close t+5, cost scenario B, liquid only, dividends not adjusted. Dropped: {no_exit} ticker-days without t+1 trade or t+5 price; {bad} with VWAP outside the day's range.\n");
+    if !explore && !report.minimum_met {
+        println!("{}", eval::counts_table(&report));
+        println!(
+            "Results WITHHELD: F.2 minimum for B not met ({} signals of {}, {} days of {}). Returns are not shown before that, so there is nothing to peek at.",
+            report.signals[2], eval::MIN_SIGNALS, report.signal_days[2], eval::MIN_DAYS
+        );
+        println!("\nB setups so far: {}", lives.len());
+        return Ok(ExitCode::SUCCESS);
+    }
+    println!("{}", eval::full_table(&report));
+    println!(
+        "F.2 minimum sample (300 signals and 60 days) for B: {} ({} signals, {} days).",
+        if report.minimum_met { "met" } else { "NOT met" },
+        report.signals[2],
+        report.signal_days[2]
+    );
+    if !lives.is_empty() {
+        println!("\nD.4/D.5 {}", d5::summary(&lives));
     }
     Ok(ExitCode::SUCCESS)
 }
@@ -244,7 +334,8 @@ fn main() -> ExitCode {
     let out = match args.first().map(String::as_str) {
         Some("record") => record(&args[1..]),
         Some("parity") => parity(&args[1..]),
-        _ => Err("usage: vg-record record [--date D] [--dry-run] | vg-record parity --tsv FILE|- [--last N]".into()),
+        Some("eval") => eval_cmd(&args[1..]),
+        _ => Err("usage: vg-record record [--date D] [--dry-run] | parity --tsv FILE|- [--last N] | eval --tsv FILE | eval --explore --tsv FILE|- --from D --to D".into()),
     };
     match out {
         Ok(c) => c,

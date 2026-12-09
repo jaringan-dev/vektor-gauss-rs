@@ -168,3 +168,11 @@ Keputusan D-019 (2026-12-09, Pemilik): catatan sinyal forward disimpan di skema 
 - Batas jaminan: pemicu dan hak akses melindungi dari kesalahan perekam dan penulisan ulang tak sengaja, bukan dari pemilik server (superuser bisa mengubah apa pun).
 - Bukti: [ROADMAP](ROADMAP.md) tahap 4; `sql/v2_schema.sql`.
 - Status: berlaku; DDL dijalankan 2026-12-09 23:5x WIB (hash `sql/v2_schema.sql` `309b159b...`), diverifikasi di LOG.
+
+## D-020 Evaluasi forward dibaca dari ekspor, hasil ditahan sampai minimum, D.5 diturunkan bukan disimpan
+
+Keputusan D-020 (2026-12-10, dikerjakan sebagai bagian tahap 4.6): (1) `vg-record eval` membaca ekspor TSV baca-saja (`sql/forward_export.sql`), karena laptop tidak punya koneksi DB langsung. (2) Ukuran evaluasi sama dengan `final_test` beku; tes memastikan konstantanya sama dan `parity/eval_vs_final_test.sh` memastikan tabelnya identik pada 2023-2024. (3) Pada baris forward `eval` menolak berjalan tanpa baris `Disetujui pemilik:` di [FORWARD-QUESTIONS-1](registry/FORWARD-QUESTIONS-1.md) dan menahan seluruh angka return sampai B >= 300 sinyal dan >= 60 hari (hanya hitungan yang tampil). (4) Siklus hidup setup (D.4 dan D.5) diturunkan saat evaluasi dari snapshot hanya-tambah dan harga, tidak ditulis ke `v2.setup_events`: itu menghindari jalur tulis kedua pada proses malam, dan hasilnya bisa dihitung ulang kapan saja. Tabel `setup_events` dibiarkan ada, kosong. (5) Mode `--explore` hanya memuat data sebelum 2025-01-01 dan menolak rentang yang menyentuhnya.
+
+- Alasan: aturan "daftarkan sebelum melihat" dan "jangan mengintip" lebih kuat bila ditegakkan oleh kode, bukan oleh disiplin; satu jalur tulis lebih sedikit risiko di server produksi.
+- Bukti: `crates/vg-record/tests/eval_cli.rs`, `parity/eval_vs_final_test.sh`.
+- Status: berlaku; pendaftaran pertanyaan masih menunggu persetujuan pemilik.

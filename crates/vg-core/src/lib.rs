@@ -18,6 +18,7 @@ pub mod disclosure;
 pub mod orderflow;
 pub mod ownership;
 pub mod params;
+pub mod session;
 pub mod tags;
 
 use std::collections::BTreeSet;
@@ -37,6 +38,7 @@ pub use contracts::{
 pub use disclosure::{direction2_from_rows, direction_v1, non_market_reason, row_direction, DirectionFlags, FilingRow};
 pub use orderflow::{aggressor_ratio, AggressorRatio};
 pub use ownership::{ksei2_from_rows, ksei_metrics, ksei_shares, KseiDetail, KseiRow, KseiShares, KseiSnap};
+pub use session::{evaluate_ticker, TickerInputs, TickerResult, V2_TAGS, V2_TAGS_SINCE};
 pub use tags::classify;
 
 /// Computes every measure the rows of one ticker-day support.

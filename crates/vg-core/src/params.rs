@@ -20,3 +20,4 @@ pub const BANDAR_CR1_HIGH: f64 = 0.40;
 pub const BANDAR_TICKET_MIN: f64 = 50_000_000.0;
 pub const WASH_OVERLAP_MIN: usize = 2;
 pub const BPI_HIGH: f64 = 0.10;
+pub const SCRIPLESS_JUMP: f64 = 0.05;

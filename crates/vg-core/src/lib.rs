@@ -14,7 +14,9 @@ pub mod cohort;
 pub mod components;
 pub mod concentration;
 pub mod contracts;
+pub mod disclosure;
 pub mod orderflow;
+pub mod ownership;
 pub mod params;
 pub mod tags;
 
@@ -22,6 +24,7 @@ use std::collections::BTreeSet;
 
 pub use anomaly::is_wash;
 use cohort::retail_brokers;
+pub use cohort::{broker_metrics, BrokerDayRow, BrokerSnap};
 pub use cohort::{
     cohort_net_bounds, foreign_bound_cohort, foreign_institutions, group_net_bounds, retail_divergence,
     roundtrip_floor, Bounds, DivergenceState, GroupBounds, RetailDivergence,
@@ -31,7 +34,9 @@ pub use concentration::{bandar_power, net_buyer_concentration, BandarPower, NetB
 pub use contracts::{
     Bar, BrokerFlowInput, BrokerLevelInput, Date, DoneLevelInput, Missing, SessionMarketContext, SessionScore, Side,
 };
+pub use disclosure::{direction2_from_rows, direction_v1, non_market_reason, row_direction, DirectionFlags, FilingRow};
 pub use orderflow::{aggressor_ratio, AggressorRatio};
+pub use ownership::{ksei2_from_rows, ksei_metrics, ksei_shares, KseiDetail, KseiRow, KseiShares, KseiSnap};
 pub use tags::classify;
 
 /// Computes every measure the rows of one ticker-day support.

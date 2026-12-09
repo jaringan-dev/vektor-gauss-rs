@@ -1,0 +1,12 @@
+[Unit]
+Description=Vektor Gauss v2 recorder: every 15 minutes from 20:00 to 07:00 WIB, waits for complete data (docs/DECISIONS.md D-019)
+
+[Timer]
+OnCalendar=*-*-* 20..23:00/15:00 Asia/Jakarta
+OnCalendar=*-*-* 00..06:00/15:00 Asia/Jakarta
+OnCalendar=*-*-* 07:00:00 Asia/Jakarta
+AccuracySec=10s
+Persistent=false
+
+[Install]
+WantedBy=timers.target

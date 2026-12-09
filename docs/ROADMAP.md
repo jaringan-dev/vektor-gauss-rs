@@ -25,7 +25,7 @@ Tabel ini memuat tahap 0 sampai 7 proyek Vektor Gauss v2 (Rust), kriteria lulusn
 | 2 | `vg-core` komponen dan tag; `vg-db` baca | Sama dengan Python pada >= 20 sesi asli | M2 | Selesai: 16 sesi persis, 4 sesi beda dengan sebab terjelaskan. `PgSource` belum pernah jalan di DB hidup |
 | 3 | `technical` dan `setup`; frekuensi A/B/C; pembekuan | Test per rumus; parameter beku | M3 | Selesai: parameter 2.0.0 beku |
 | 3d | Uji retrospektif tersegel | Status bukti tercatat | M4 (sebagian) | Selesai satu kali: `Inconclusive` |
-| 4 | Skema `v2`, perekam harian forward, D.5 keluar, `/eval` | Sinyal dicatat pada harinya | M4 | **Sedang dikerjakan**: 4.0 sampai 4.4 selesai; 4.5 (timer) berikutnya, butuh izin pasang unit |
+| 4 | Skema `v2`, perekam harian forward, D.5 keluar, `/eval` | Sinyal dicatat pada harinya | M4 | **Sedang dikerjakan**: 4.0 sampai 4.5 selesai (timer berjalan sejak 2026-12-10); 4.6 (`eval`, D.5) berikutnya |
 | 5 | `vg-web`, mulai dari `/stock` | Angka sama dengan Python; halaman setup jalan | M5 | Belum |
 | 6 | `vg-sources`, `vg-cli`, EOD bayangan | Hasil sama selama >= 20 hari bursa | M6 | Belum; di sini `PgSource` pertama dijalankan di VPS |
 | 7 | Penggantian Python | Sesudah 2027-03-01, keputusan pemilik, amandemen register | M7 | Belum |

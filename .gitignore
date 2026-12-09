@@ -4,3 +4,4 @@ parity/Cargo.lock
 spikes/*/Cargo.lock
 *.tsv
 __pycache__/
+crates/vg-core/tests/fixtures/tags_parity.json

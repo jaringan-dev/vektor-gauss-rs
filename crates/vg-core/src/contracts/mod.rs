@@ -3,5 +3,5 @@
 pub mod market;
 pub mod signal;
 
-pub use market::{BrokerFlowInput, BrokerLevelInput, Date, DoneLevelInput, SessionMarketContext, Side};
+pub use market::{Bar, BrokerFlowInput, BrokerLevelInput, Date, DoneLevelInput, SessionMarketContext, Side};
 pub use signal::{Missing, SessionScore};

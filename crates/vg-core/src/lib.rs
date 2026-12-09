@@ -9,23 +9,30 @@
 //! [`evaluate_session`] is `score_ticker` in Python, without the database. Stage 1 covers scoring only; tags come
 //! later as a separate function.
 
+pub mod anomaly;
 pub mod cohort;
+pub mod components;
 pub mod concentration;
 pub mod contracts;
 pub mod orderflow;
+pub mod params;
+pub mod tags;
 
 use std::collections::BTreeSet;
 
+pub use anomaly::is_wash;
 use cohort::retail_brokers;
 pub use cohort::{
     cohort_net_bounds, foreign_bound_cohort, foreign_institutions, group_net_bounds, retail_divergence,
     roundtrip_floor, Bounds, DivergenceState, GroupBounds, RetailDivergence,
 };
+pub use components::{compute_components, Components, Trend};
 pub use concentration::{bandar_power, net_buyer_concentration, BandarPower, NetBuyerConcentration};
 pub use contracts::{
-    BrokerFlowInput, BrokerLevelInput, Date, DoneLevelInput, Missing, SessionMarketContext, SessionScore, Side,
+    Bar, BrokerFlowInput, BrokerLevelInput, Date, DoneLevelInput, Missing, SessionMarketContext, SessionScore, Side,
 };
 pub use orderflow::{aggressor_ratio, AggressorRatio};
+pub use tags::classify;
 
 /// Computes every measure the rows of one ticker-day support.
 pub fn evaluate_session(

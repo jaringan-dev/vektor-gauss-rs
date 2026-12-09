@@ -19,4 +19,4 @@ Pure logic, no I/O. Input rows in, results out. Section letters refer to `V2-ALG
 
 Tests (`tests/`): `*_parity.rs` use fixtures written by `../../parity/*_gen.py` (ignored by git; a missing fixture prints `SKIPPED`),
 `real_tags.rs` needs `VG_REAL_TAGS` (see `../../data/README.md`), `technical.rs`/`setup.rs` are hand-worked cases.
-Example: `examples/freq_count.rs` (frequency of arms A, B, C; frequency only, no returns).
+Examples: `examples/freq_count.rs` (frequency of arms A, B, C; no returns) and `examples/return_study.rs` (2023-2024 return study, 7 variants; 2025+ is dropped at load time).

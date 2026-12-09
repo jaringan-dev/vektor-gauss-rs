@@ -7,7 +7,7 @@
 mod load;
 mod pg;
 pub mod queries;
-mod rows;
+pub mod rows;
 
 pub use load::{load_session, SessionData};
 pub use pg::PgSource;

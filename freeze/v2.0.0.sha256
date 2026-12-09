@@ -1,0 +1,12 @@
+1893e89412006012f8cc87b99c544038b179fcec0b1e25fcfe2036a9faca0b11  crates/vg-core/src/params.rs
+821e4322ef33e2d81d7c2f53fd327ecd688b67ef0c50f8f6bef28da4d4e0002b  crates/vg-core/src/technical/mod.rs
+6ecdce6ff8f00ca03fbebee7e07b47e74cf563a24e1245d8409ca1b0d2ed3540  crates/vg-core/src/technical/series.rs
+68d1a5134e0d0d90d5a4038beaa78983461110da2cc04fc2dfd736ff9388e60e  crates/vg-core/src/technical/indicators.rs
+49edb3a76f4aab71130620c467b54bb7081194365800527ccbc2445319641d7a  crates/vg-core/src/technical/regime.rs
+8d23de425acab77442c79d80f1c773b50f1effce055f1232dc68680e4f3b4c77  crates/vg-core/src/setup/mod.rs
+fc7a8dc6f74897172beb4e97edfbacb2a4e8351df9eceea56bca4fad71bf70f5  crates/vg-core/src/setup/flow.rs
+13e4d9f3df04fb4bb50d6f232594c2123b2414acc4f90005c9f274dae562d5a1  crates/vg-core/src/setup/status.rs
+f001f04bdc943005ac42f8210eeee7c9f40d043e62d14f946bbf3baa54f03030  crates/vg-core/src/setup/tick.rs
+2bcd6b2667f523d5b1eb78121bf2b3f60b015dd3f2f9e3aacda32ca7c1966b3a  crates/vg-core/src/setup/zone.rs
+f52389ee1642043359be21616911321034e4c1c2bd7402aa146dc0ba7e537fe0  crates/vg-core/src/setup/trigger.rs
+c581aa178baafa9be20e9124dff3d7076287a3b2f4d43cabd7cc6d08cc98c7af  crates/vg-core/examples/final_test.rs

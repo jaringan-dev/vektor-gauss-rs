@@ -3,7 +3,7 @@ id: roadmap
 title: "Roadmap v2: tahap, tonggak, dan ketergantungan"
 type: roadmap
 status: current
-updated: 2026-12-09
+updated: 2026-12-10
 stage: all
 tags: [roadmap, stages, milestones, M1, M2, M3, M4, M5, M6, M7, dependencies]
 aliases: []

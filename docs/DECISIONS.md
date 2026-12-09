@@ -3,7 +3,7 @@ id: decisions
 title: "Log keputusan"
 type: decision
 status: current
-updated: 2026-12-09
+updated: 2026-12-10
 stage: all
 tags: [decisions, owner, rationale, adr]
 aliases: []
@@ -176,3 +176,12 @@ Keputusan D-020 (2026-12-10, dikerjakan sebagai bagian tahap 4.6): (1) `vg-recor
 - Alasan: aturan "daftarkan sebelum melihat" dan "jangan mengintip" lebih kuat bila ditegakkan oleh kode, bukan oleh disiplin; satu jalur tulis lebih sedikit risiko di server produksi.
 - Bukti: `crates/vg-record/tests/eval_cli.rs`, `parity/eval_vs_final_test.sh`.
 - Status: berlaku; pendaftaran pertanyaan masih menunggu persetujuan pemilik.
+
+## D-021 Lingkungan lokal (sandbox) dan `vg-web` v0: baca-saja, hanya loopback, bukan bukti
+
+Keputusan D-021 (2026-12-10, pemilik meminta proyek bisa jalan lokal sebelum migrasi ke VPS; cakupan dan sumber data dipilih pemilik): (1) database baru `vg_rs_local` di Postgres laptop (database `vg_local` milik pemilik tidak disentuh), tabelnya salinan definisi produksi (`sql/local_tables.sql`), skema `v2` dan role `vg_ro`, `vg_rec_ro`, `vg_v2` dibuat lokal; data dari ekspor `~/vg-data` dan sinkron baca-saja lewat ssh (`sql/local_sync.sql`, transaksi `READ ONLY`, role `vg_ro`). (2) Baris `v2.setup_snapshot` lokal berlabel `forward` oleh pemicu menurut jam laptop; label itu **tidak berlaku** di sana, bukti forward hanya baris yang ditulis perekam di VPS. Setiap halaman memuat spanduk "LOCAL SANDBOX". (3) `vg-web` memakai `tiny_http` sinkron dan HTML ditulis tangan dengan `esc()` (diuji), bukan `axum` (usulan RUST-DESIGN 6.2 yang belum diputuskan) dan bukan `askama` (rencana awal): satu pengguna, nol async, dependensi minimal. (4) Server hanya mau mengikat `127.0.0.1` atau `[::1]`, tanpa autentikasi, hanya membaca lewat `vg_rec_ro`; **tidak boleh dipasang di VPS sebelum ada autentikasi dan proksi**. (5) Halaman `/eval` tidak pernah menampilkan angka return.
+
+- Alasan: pemilik ingin melihat dan menjalankan sistem di laptop; sandbox yang jelas berlabel mencegah baris lokal tercampur dengan bukti.
+- Batas: UI Python punya 39 route; v0 hanya `/`, `/stock/{ticker}`, `/eval`, `/health`. Kesamaan dengan Python hanya untuk angka flow yang sudah paritas. Ekspor hanya memuat kolom yang dibutuhkan perekam (belum ada nama emiten, sektor, laporan).
+- Bukti: `local/README.md`, `crates/vg-web/`; paritas lokal dengan VPS: md5 seluruh 834 baris sesi 2026-12-09 identik.
+- Status: berlaku.

@@ -27,3 +27,4 @@ Seluruh pengetahuan proyek ada di `docs/`. **Jangan membaca semuanya dan jangan 
 
 ## Perintah baku
 `cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test` · `sha256sum -c freeze/v2.0.0.sha256` · `python3 tools/kb.py lint`
+Lokal (sandbox, bukan bukti; lihat `local/README.md`, D-021): `local/vg init|load|sync|record DATE|web|check|status`

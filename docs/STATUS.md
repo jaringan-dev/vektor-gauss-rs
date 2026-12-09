@@ -21,12 +21,14 @@ Per 2026-12-10, Vektor Gauss v2 (Rust) berada di **tahap 4 (perekam harian)**, k
 - Tahap 0 sampai 3 selesai ([ROADMAP](ROADMAP.md)). Parameter bagian C dan D **beku sebagai 2.0.0** ([FREEZE-1](registry/FREEZE-1.md)): mengubah berkas beku = versi baru dan jam uji mulai dari nol. Periode tersegel 2025 sampai Desember 2026 dibuka **satu kali**, hasil `Inconclusive` ([SEALED-TEST-1](registry/SEALED-TEST-1.md)); jangan diulang.
 - **Perekam berjalan** ([D-019](DECISIONS.md#d-019-perekam-harian-v2-menulis-ke-skema-v2-di-db-produksi-lewat-role-vg_v2-dijalankan-timer-di-vps)): `vg-record.timer` di VPS (tiap 15 menit 20:00 sampai 07:00 WIB) menulis ke skema `v2` lewat role `vg_v2`. Rekaman pertama: sesi 2026-12-09, 834 saham, A 23, B 0, C 0, berlabel `forward`, ditulis 00:15 WIB. Role baca `vg_rec_ro`; biner musl di `/home/ubuntu/vg-record/vg-record`; kredensial di `/home/ubuntu/.vg-record.env` (0600).
 - **`vg-record eval` dan D.5 selesai dan teruji** ([D-020](DECISIONS.md#d-020-evaluasi-forward-dibaca-dari-ekspor-hasil-ditahan-sampai-minimum-d5-diturunkan-bukan-disimpan)): tabel identik dengan `final_test` beku pada 2023-2024 (`parity/eval_vs_final_test.sh`); pada baris forward menolak berjalan sebelum pendaftaran pertanyaan disetujui dan menahan angka return sampai B >= 300 sinyal dan >= 60 hari.
-- Produksi Python tetap berjalan sebagai sumber data harian dan acuan paritas baca-saja; tidak ada pekerjaan baru di sana ([D-018](DECISIONS.md#d-018-fokus-ke-rust-dokumen-pindah-ke-repo-ini)). Belum ada UI Rust; UI ada di tahap 5.
+- Produksi Python tetap berjalan sebagai sumber data harian dan acuan paritas baca-saja; tidak ada pekerjaan baru di sana ([D-018](DECISIONS.md#d-018-fokus-ke-rust-dokumen-pindah-ke-repo-ini)). UI Rust v0 jalan lokal saja (lihat butir berikut); UI ada di tahap 5.
+
+- **Bisa dijalankan lokal** ([D-021](DECISIONS.md#d-021-lingkungan-lokal-sandbox-dan-vg-web-v0-baca-saja-hanya-loopback-bukan-bukti), `local/README.md`): `local/vg init`, `load`, `sync`, `record DATE`, `web`. Database `vg_rs_local` (sandbox, bukan bukti). `vg-web` v0 di `http://127.0.0.1:8088/` (`/`, `/stock/AVIA?date=2026-11-27`, `/eval`, `/health`). Perekam lokal menghasilkan 834 baris sesi 2026-12-09 yang identik dengan VPS. Belum ada autentikasi: jangan dipasang di VPS.
 
 ## Berikutnya
 
 1. **Pemeriksaan pagi pertama yang bermakna: 2026-12-11 setelah 07:00 WIB.** Jalankan `deploy/check_forward.sql` (cara di berkas itu). Harus: sesi 2026-12-10 `ok`, baris `forward` = jumlah saham, waktu tulis pertama sebelum 08:00 WIB, daftar sesi tanpa catatan forward kosong. Ini menentukan apakah tahap 4 dinyatakan selesai (kriteria: sinyal dicatat pada harinya).
-2. Setelah itu tahap 5 (`vg-web`, mulai `/stock`), atau halaman statis ringkasan dari data forward bila pemilik ingin tampilan lebih cepat.
+2. Tahap 5 sudah dimulai lokal. Berikutnya: halaman `/stock` lebih lengkap (indikator, riwayat flow), lalu autentikasi dan proksi sebelum ada yang dipasang di VPS.
 
 ## Menunggu pemilik
 

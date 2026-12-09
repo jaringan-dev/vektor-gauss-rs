@@ -4,6 +4,7 @@
 #   load [--reload]   load the exports in ~/vg-data (prices, flow, broker ladders) into the local database
 #   sync [--from D]   fetch sessions newer than the local data from the VPS, READ ONLY over ssh (sql/local_sync.sql); --from D replaces sessions >= D
 #   record [D] [--dry-run]   run vg-record for a session against the local database
+#   web [PORT]        local read-only pages at http://127.0.0.1:PORT/ (default 8088); loopback only
 #   check             row counts against the export files, date range, v2 rows
 #   status | psql     one-screen summary | open psql on the local database
 set -euo pipefail
@@ -128,6 +129,12 @@ cmd_record() {
   target/release/vg-record record ${date:+--date "$date"} $dry
 }
 
+cmd_web() {
+  loadenv
+  [ -x target/release/vg-web ] || cargo build -q --release -p vg-web
+  VG_WEB_ADDR="127.0.0.1:${1:-8088}" exec target/release/vg-web
+}
+
 cmd_status() {
   echo "database: $DB ($(sql -At -c "select shobj_description(oid,'pg_database') from pg_database where datname='$DB'"))"
   sql -At -F ' | ' -c "select 'sessions', count(*), min(session_date), max(session_date) from trading_calendar" -c "select 'price_bars', count(*) from price_bars" -c "select 'broker_levels', count(*) from broker_levels" -c "select 'signal_components (bpi3)', count(*) from signal_components" -c "select 'v2.setup_snapshot', count(*), coalesce(max(session_date)::text,'-') from v2.setup_snapshot" -c "select 'v2.recorder_runs', count(*) from v2.recorder_runs"
@@ -138,8 +145,9 @@ case "${1:-}" in
   load) shift; cmd_load "$@" ;;
   sync) shift; cmd_sync "$@" ;;
   record) shift; cmd_record "$@" ;;
+  web) shift; cmd_web "$@" ;;
   check) cmd_check ;;
   status) cmd_status ;;
   psql) exec psql -d "$DB" ;;
-  *) sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
+  *) sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
 esac

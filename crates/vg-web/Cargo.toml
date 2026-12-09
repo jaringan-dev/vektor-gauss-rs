@@ -1,0 +1,15 @@
+[package]
+name = "vg-web"
+description = "Local read-only web pages for Vektor Gauss v2 (stage 5, first slice): arms of the day, one stock, forward evaluation, health."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+vg-core = { path = "../vg-core" }
+vg-db = { path = "../vg-db" }
+vg-record = { path = "../vg-record" }
+tiny_http = "0.12"
+
+[lints]
+workspace = true

@@ -5,7 +5,9 @@ pub mod compute;
 pub mod d5;
 pub mod eval;
 pub mod export;
+pub mod forward;
 pub mod gate;
+pub mod load;
 pub mod sqlgen;
 
 /// Version of the frozen parameter set the rows are computed with (docs/registry/FREEZE-1.md).

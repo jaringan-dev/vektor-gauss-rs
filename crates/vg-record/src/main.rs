@@ -11,88 +11,18 @@
 use std::collections::BTreeMap;
 use std::process::ExitCode;
 
-use vg_core::setup::FlowState;
 use vg_core::Date;
-use vg_db::{queries, rows, PgSource, Source};
-use vg_record::compute::{arm_counts, compute_rows, compute_rows_ref, Inputs, HISTORY_CAP};
-use vg_record::d5::{self, Life};
-use vg_record::eval::{self, Market, Obs};
+use vg_db::PgSource;
+use vg_record::compute::{arm_counts, compute_rows, compute_rows_ref};
+use vg_record::eval::{self, Market};
 use vg_record::export::{self, parse_date};
-use vg_record::gate::{decide, Counts, Gate};
+use vg_record::forward::{self, Forward};
+use vg_record::gate::{decide, Gate};
+use vg_record::load::{count, err, load_inputs, one};
 use vg_record::sqlgen::{record_sql, run_sql};
 
 fn fmt(d: Date) -> String {
     export::fmt(d)
-}
-
-fn err<E: std::fmt::Display>(e: E) -> String {
-    e.to_string()
-}
-
-fn one(src: &mut dyn Source, sql: &str) -> Result<String, String> {
-    let r = src.query(sql).map_err(err)?;
-    r.first()
-        .and_then(|r| r.first().cloned().flatten())
-        .ok_or_else(|| format!("no row: {sql}"))
-}
-
-fn count(src: &mut dyn Source, sql: &str) -> Result<usize, String> {
-    one(src, sql)?.parse().map_err(|_| format!("not a number: {sql}"))
-}
-
-/// Inputs from the database, with the same queries as production loading (`vg_db::queries`) plus the flow and buyer ladders of the session.
-fn load_inputs(src: &mut dyn Source, session: Date) -> Result<(Inputs, Counts), String> {
-    let lit = format!("DATE '{}'", fmt(session));
-    let mut cal: Vec<Date> = src
-        .query(&queries::calendar(session, HISTORY_CAP))
-        .map_err(err)?
-        .iter()
-        .map(|r| rows::date(&r[0]))
-        .collect::<Result<_, _>>()
-        .map_err(err)?;
-    cal.reverse();
-    let in_calendar = cal.last() == Some(&session);
-    let prev = if cal.len() >= 2 { Some(cal[cal.len() - 2]) } else { None };
-    let mut inp = Inputs {
-        session: Some(session),
-        cal: cal.clone(),
-        ..Inputs::default()
-    };
-    for r in src.query(&queries::bars(&cal)).map_err(err)? {
-        inp.bars
-            .entry(rows::text(&r[0]).map_err(err)?)
-            .or_default()
-            .insert(rows::date(&r[1]).map_err(err)?, rows::bar(&r[2..17]).map_err(err)?);
-    }
-    for r in src
-        .query(&format!(
-            "SELECT ticker, bpi3::float8, bpi_overlap3::float8 FROM signal_components WHERE session_date = {lit} AND bpi3 IS NOT NULL"
-        ))
-        .map_err(err)?
-    {
-        if let (Some(b), Some(o)) = (rows::f64_opt(&r[1]).map_err(err)?, rows::f64_opt(&r[2]).map_err(err)?) {
-            inp.flow.insert(rows::text(&r[0]).map_err(err)?, (b, o as usize));
-        }
-    }
-    for r in src
-        .query(&format!(
-            "SELECT ticker, val::float8, avg_price::float8 FROM broker_levels WHERE session_date = {lit} AND side = 'B' AND rank <= 3 ORDER BY ticker, rank"
-        ))
-        .map_err(err)?
-    {
-        inp.buyers.entry(rows::text(&r[0]).map_err(err)?).or_default().push((rows::f64_opt(&r[1]).map_err(err)?, rows::f64_opt(&r[2]).map_err(err)?));
-    }
-    let pl = prev.map_or("NULL".to_string(), |d| format!("DATE '{}'", fmt(d)));
-    let c = Counts {
-        in_calendar,
-        bars: count(src, &format!("SELECT count(*) FROM price_bars WHERE session_date = {lit}"))?,
-        bars_prev: count(src, &format!("SELECT count(*) FROM price_bars WHERE session_date = {pl}"))?,
-        flow: count(src, &format!("SELECT count(*) FROM signal_components WHERE session_date = {lit} AND bpi3 IS NOT NULL"))?,
-        flow_prev: count(src, &format!("SELECT count(*) FROM signal_components WHERE session_date = {pl} AND bpi3 IS NOT NULL"))?,
-        buyers: count(src, &format!("SELECT count(DISTINCT ticker) FROM broker_levels WHERE session_date = {lit} AND side = 'B' AND rank <= 3"))?,
-        buyers_prev: count(src, &format!("SELECT count(DISTINCT ticker) FROM broker_levels WHERE session_date = {pl} AND side = 'B' AND rank <= 3"))?,
-    };
-    Ok((inp, c))
 }
 
 fn arg(args: &[String], name: &str) -> Option<String> {
@@ -163,8 +93,6 @@ fn record(args: &[String]) -> Result<ExitCode, String> {
 }
 
 const SEALED_FROM: (i32, u8, u8) = (2025, 1, 1);
-/// Pre-registration of the forward questions; `eval` on forward rows refuses to run until it carries the owner's approval line.
-const FORWARD_REGISTRY: &str = "docs/registry/FORWARD-QUESTIONS-1.md";
 
 fn read_text(path: &str) -> Result<String, String> {
     let mut text = String::new();
@@ -199,13 +127,11 @@ fn eval_cmd(args: &[String]) -> Result<ExitCode, String> {
     let explore = args.iter().any(|a| a == "--explore");
     let sealed = Date::new(SEALED_FROM.0, SEALED_FROM.1, SEALED_FROM.2);
     if !explore {
-        let reg = std::fs::read_to_string(FORWARD_REGISTRY).unwrap_or_default();
-        if !reg
-            .lines()
-            .any(|l| l.trim_start().starts_with("Disetujui pemilik:") && l.chars().any(|c| c.is_ascii_digit()))
-        {
+        let reg = std::fs::read_to_string(forward::REGISTRY).unwrap_or_default();
+        if !forward::registry_approved(&reg) {
             return Err(format!(
-                "REFUSED: {FORWARD_REGISTRY} is missing or has no line `Disetujui pemilik: YYYY-MM-DD`. The forward questions must be registered before the first look at forward results (run from the repository root)."
+                "REFUSED: {} is missing or has no line `Disetujui pemilik: YYYY-MM-DD`. The forward questions must be registered before the first look at forward results (run from the repository root).",
+                forward::REGISTRY
             ));
         }
     }
@@ -225,13 +151,8 @@ fn eval_cmd(args: &[String]) -> Result<ExitCode, String> {
     if e.cal.len() <= eval::HORIZON {
         return Err("fewer sessions than the horizon: nothing to measure yet".into());
     }
-    let market = Market::new(&e.cal, &e.bars);
-    let (mut days, mut no_exit, mut bad) = (Vec::<Vec<Obs>>::new(), 0usize, 0usize);
-    let mut first_last = None;
-    let mut lives: Vec<Life> = Vec::new();
-    let mut waiting = 0usize;
-    if explore {
-        let (from, to) = explore_range.ok_or("--explore needs --from and --to")?;
+    let f = if let Some((from, to)) = explore_range {
+        let market = Market::new(&e.cal, &e.bars);
         let first = e
             .cal
             .iter()
@@ -243,7 +164,10 @@ fn eval_cmd(args: &[String]) -> Result<ExitCode, String> {
             .rposition(|d| *d <= to)
             .ok_or("TO not in the calendar")?
             .min(e.cal.len() - 1 - eval::HORIZON);
-        first_last = Some((e.cal[first], e.cal[last]));
+        let mut f = Forward {
+            first_last: Some((e.cal[first], e.cal[last])),
+            ..Forward::default()
+        };
         for i in first..=last {
             let flow = e.flow.get(&e.cal[i]).cloned().unwrap_or_default();
             let rows = compute_rows_ref(&e.cal[..=i], &e.bars, &flow, &BTreeMap::new());
@@ -254,78 +178,18 @@ fn eval_cmd(args: &[String]) -> Result<ExitCode, String> {
                     .filter(|r| r.liquid)
                     .map(|r| (r.ticker.as_str(), r.arm_a, r.arm_b, r.arm_c)),
             );
-            days.push(obs);
-            no_exit += n;
-            bad += b;
+            f.days.push(obs);
+            f.no_exit += n;
+            f.bad += b;
         }
+        f
     } else {
-        let mut by_day: BTreeMap<Date, Vec<&export::SnapRow>> = BTreeMap::new();
-        for r in &e.snap {
-            by_day.entry(r.session).or_default().push(r);
-        }
-        let mut later: BTreeMap<&str, BTreeMap<Date, FlowState>> = BTreeMap::new();
-        for r in &e.snap {
-            later.entry(r.ticker.as_str()).or_default().insert(r.session, r.flow);
-        }
-        for (t, rows) in &by_day {
-            let Some(i) = e.cal.iter().position(|d| d == t) else {
-                continue;
-            };
-            if i + eval::HORIZON >= e.cal.len() {
-                waiting += 1; // t+5 has not happened yet
-            } else {
-                let (obs, n, b) = eval::observe(
-                    &market,
-                    i,
-                    rows.iter()
-                        .filter(|r| r.liquid)
-                        .map(|r| (r.ticker.as_str(), r.a, r.b, r.c)),
-                );
-                days.push(obs);
-                no_exit += n;
-                bad += b;
-                first_last = Some((first_last.map_or(*t, |x: (Date, Date)| x.0), *t));
-            }
-            for r in rows.iter().filter(|r| r.b) {
-                if let (Some(z), Some(tb)) = (r.zone, e.bars.get(&r.ticker)) {
-                    lives.push(d5::lifecycle(
-                        &d5::zone_from(z.0, z.1, z.2, z.3),
-                        i,
-                        &e.cal,
-                        tb,
-                        later.get(r.ticker.as_str()).unwrap_or(&BTreeMap::new()),
-                    ));
-                }
-            }
-        }
-    }
-    let report = eval::evaluate(&days);
-    let (lo, hi) = first_last.map_or(("-".into(), "-".into()), |(a, b)| (export::fmt(a), export::fmt(b)));
+        forward::analyse(&e)
+    };
     println!(
-        "# {} evaluation, signal days {lo} .. {hi} ({} measurable days; {waiting} recorded sessions waiting for t+5)\n",
-        if explore { "Exploration" } else { "Forward" },
-        report.days
+        "{}",
+        forward::text_report(&f, if explore { "Exploration" } else { "Forward" }, !explore)
     );
-    println!("Entry VWAP t+1, exit close t+5, cost scenario B, liquid only, dividends not adjusted. Dropped: {no_exit} ticker-days without t+1 trade or t+5 price; {bad} with VWAP outside the day's range.\n");
-    if !explore && !report.minimum_met {
-        println!("{}", eval::counts_table(&report));
-        println!(
-            "Results WITHHELD: F.2 minimum for B not met ({} signals of {}, {} days of {}). Returns are not shown before that, so there is nothing to peek at.",
-            report.signals[2], eval::MIN_SIGNALS, report.signal_days[2], eval::MIN_DAYS
-        );
-        println!("\nB setups so far: {}", lives.len());
-        return Ok(ExitCode::SUCCESS);
-    }
-    println!("{}", eval::full_table(&report));
-    println!(
-        "F.2 minimum sample (300 signals and 60 days) for B: {} ({} signals, {} days).",
-        if report.minimum_met { "met" } else { "NOT met" },
-        report.signals[2],
-        report.signal_days[2]
-    );
-    if !lives.is_empty() {
-        println!("\nD.4/D.5 {}", d5::summary(&lives));
-    }
     Ok(ExitCode::SUCCESS)
 }
 

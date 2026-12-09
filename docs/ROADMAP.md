@@ -25,7 +25,7 @@ Tabel ini memuat tahap 0 sampai 7 proyek Vektor Gauss v2 (Rust), kriteria lulusn
 | 2 | `vg-core` komponen dan tag; `vg-db` baca | Sama dengan Python pada >= 20 sesi asli | M2 | Selesai: 16 sesi persis, 4 sesi beda dengan sebab terjelaskan. `PgSource` belum pernah jalan di DB hidup |
 | 3 | `technical` dan `setup`; frekuensi A/B/C; pembekuan | Test per rumus; parameter beku | M3 | Selesai: parameter 2.0.0 beku |
 | 3d | Uji retrospektif tersegel | Status bukti tercatat | M4 (sebagian) | Selesai satu kali: `Inconclusive` |
-| 4 | Skema `v2`, perekam harian forward, D.5 keluar, `/eval` | Sinyal dicatat pada harinya | M4 | **Berikutnya**, belum dimulai |
+| 4 | Skema `v2`, perekam harian forward, D.5 keluar, `/eval` | Sinyal dicatat pada harinya | M4 | **Sedang dikerjakan**: 4.0, 4.1, 4.2 selesai; 4.3 (DDL) berikutnya, menunggu konfirmasi pemilik |
 | 5 | `vg-web`, mulai dari `/stock` | Angka sama dengan Python; halaman setup jalan | M5 | Belum |
 | 6 | `vg-sources`, `vg-cli`, EOD bayangan | Hasil sama selama >= 20 hari bursa | M6 | Belum; di sini `PgSource` pertama dijalankan di VPS |
 | 7 | Penggantian Python | Sesudah 2027-03-01, keputusan pemilik, amandemen register | M7 | Belum |
@@ -36,7 +36,7 @@ Bukti per tahap: tahap 2 di [LOG](LOG.md) (entri 2.2b dan 2.2c); tahap 3 di [FRE
 
 Tahap 4 membangun perekam sinyal forward dan bagian evaluasi, karena uji forward tidak punya arti tanpa catatan harian.
 
-- Skema `v2` di database yang sama (keputusan P3, [D-003](DECISIONS.md#d-003-skema-database-sama-hasil-v2-ke-skema-v2)): butuh izin tulis, belum ada.
+- Skema `v2` di database yang sama (keputusan P3, [D-003](DECISIONS.md#d-003-skema-database-sama-hasil-v2-ke-skema-v2)): izin tulis diberikan dengan lingkup sempit di [D-019](DECISIONS.md#d-019-perekam-harian-v2-menulis-ke-skema-v2-di-db-produksi-lewat-role-vg_v2-dijalankan-timer-di-vps); teks DDL di `sql/v2_schema.sql`, belum dijalankan.
 - Perekam harian: hitung lengan A/B/C dengan parameter 2.0.0 dari data tersimpan, simpan dengan cap waktu. Sampai ini jadi, sinyal forward hanya bisa direkonstruksi dari data tersimpan.
 - D.5 (keluar setelah trigger) belum dibangun; zona dan trigger (D.3, D.4) dibeku tetapi belum diuji.
 - Panel `/eval` untuk lengan A/B/C.

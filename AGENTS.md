@@ -18,7 +18,7 @@ Seluruh pengetahuan proyek ada di `docs/`. **Jangan membaca semuanya dan jangan 
 
 ## Aturan keras (keputusan pemilik; alasan di `docs/DECISIONS.md`)
 - **Produksi Python (`vektor-gauss-idx`) baca-saja**; tidak ada pekerjaan baru di sana atau di repo `idx` (arsip). Jangan ubah engine, ruleset, atau tag sebelum evaluasi forward 2027-02-15 dan 2027-03-01.
-- **Akses database hanya baca-saja** lewat ssh + psql: transaksi `READ ONLY`, `SET LOCAL ROLE vg_ro`, `ROLLBACK`. Tanpa port forwarding. Ekspor baru butuh izin pemilik.
+- **Database produksi: baca-saja** lewat ssh + psql (transaksi `READ ONLY`, `SET LOCAL ROLE vg_ro`, `ROLLBACK`), tanpa port forwarding; ekspor baru butuh izin pemilik. **Satu pengecualian sempit (D-019):** perekam v2 boleh menulis hanya ke skema `v2` lewat role `vg_v2`. DDL atau perubahan hak apa pun butuh konfirmasi pemilik atas teks finalnya saat itu.
 - **Parameter 2.0.0 beku.** Dua belas berkas di `freeze/v2.0.0.sha256` (`params.rs`, `technical/*`, `setup/*`, `examples/final_test.rs`) tidak boleh diubah, termasuk komentarnya: mengubahnya = versi baru dan jam uji mulai dari nol. `tests/frozen.rs` menjaganya.
 - **Periode tersegel 2025 sampai Desember 2026 sudah dibuka satu kali** (hasil `Inconclusive`). Jangan dijalankan ulang atau dipakai untuk menyetel apa pun.
 - Data produksi tidak pernah di-commit (pengait `.githooks/pre-commit`; aktifkan sekali: `git config core.hooksPath .githooks`).

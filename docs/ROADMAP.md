@@ -43,7 +43,7 @@ Tahap 4 membangun perekam sinyal forward dan bagian evaluasi, karena uji forward
 
 ## Jalur data forward
 
-Jalur ini menjelaskan berapa lama uji forward butuh sampel. Laju sinyal B (PRIME) terukur 0,38 per hari (2023 sampai 2026), 0,42 (2023-2024), dan 0,33 (2025-2026). Syarat 300 sinyal dan 60 hari ([ALGORITHMS](spec/ALGORITHMS.md) F.2) butuh sekitar 710 sampai 910 hari bursa, kira-kira 3 tahun (estimasi). Forward dimulai sesudah 2026-12-09.
+Jalur ini menjelaskan berapa lama uji forward butuh sampel. Laju sinyal B (PRIME) terukur 0,38 per hari (2023 sampai 2026), 0,42 (2023-2024), dan 0,33 (2025-2026). Syarat 300 sinyal dan 60 hari ([ALGORITHMS](spec/ALGORITHMS.md) F.2) butuh sekitar 710 sampai 910 hari bursa, kira-kira 2,9 sampai 3,7 tahun (estimasi, 245 hari bursa per tahun). Forward dimulai sesudah 2026-12-09.
 
 ## Ketergantungan pada produksi
 

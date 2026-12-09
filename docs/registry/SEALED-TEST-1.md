@@ -49,7 +49,7 @@ Perkiraan saya sebelumnya ("sekitar 353 sinyal B") adalah jumlah di seluruh 2023
 
 ## Langkah berikut yang mungkin
 
-1. **Biarkan forward berjalan** dengan parameter 2.0.0 (laju 0,33 sampai 0,42 sinyal B per hari; 300 sinyal butuh 2 sampai 3 tahun). Bangun perekam harian v2 (tahap 4) supaya sinyal dicatat pada harinya.
+1. **Biarkan forward berjalan** dengan parameter 2.0.0 (laju 0,33 sampai 0,42 sinyal B per hari; 300 sinyal butuh sekitar 2,9 sampai 3,7 tahun; koreksi 2026-12-09: semula tertulis "2 sampai 3 tahun", salah hitung dari 300 dibagi 0,33 sampai 0,42 per hari). Bangun perekam harian v2 (tahap 4) supaya sinyal dicatat pada harinya.
 2. **Daftarkan pertanyaan tambahan untuk forward** (mis. A dibanding semesta) sebelum data forward masuk.
 3. Selesaikan komponen yang belum ada: keluar setelah trigger (D.5), skema v2, perekam harian.
 

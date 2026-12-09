@@ -32,7 +32,7 @@ Tahap 4: skema `v2` dan perekam harian untuk sinyal forward, aturan keluar setel
 1. Daftarkan pertanyaan tambahan untuk forward, mis. lengan A dibanding semesta likuid? Harus sebelum data forward masuk; tidak mengubah parameter beku.
 2. Mulai tahap 4 (perekam harian v2)? Perlu izin tulis ke skema `v2` di database; belum ada.
 3. Aturan `is_confirmed` (jendela flow 5 hari): hanya pemilik yang menetapkan.
-4. Syarat 300 sinyal untuk uji forward: pada laju B sekitar 0,33 sampai 0,42 per hari itu butuh sekitar 3 tahun (estimasi). Terima, turunkan, atau ubah.
+4. Syarat 300 sinyal untuk uji forward: pada laju B sekitar 0,33 sampai 0,42 per hari itu butuh sekitar 2,9 sampai 3,7 tahun (estimasi). Terima, turunkan, atau ubah.
 5. Konfirmasi: pengambilan IDX tetap Python (Rust diblok Cloudflare, tahap 0b) dan produksi Python terus berjalan sebagai sumber data.
 
 ## Tenggat

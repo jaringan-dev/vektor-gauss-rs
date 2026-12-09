@@ -166,4 +166,4 @@ Keputusan D-019 (2026-12-09, Pemilik): catatan sinyal forward disimpan di skema 
 - Fakta VPS (2026-12-09): Ubuntu 24.04, x86_64, 2 CPU, RAM 3,6 GB (2,3 GB tersedia), disk 9,6 GB bebas (84% terpakai), tanpa `rustc` (biner dibangun di laptop, target musl karena glibc VPS 2.39 lebih lama dari laptop), Postgres 16.15, `pg_hba`: soket lokal `peer`, TCP 127.0.0.1 `scram-sha-256` (perekam memakai TCP loopback dengan sandi di berkas `0600`). EOD Python berjalan 18:45 dengan percobaan ulang tiap 10 menit pukul 19:00 sampai 22:59 dan 00:00 sampai 06:59; penanda selesai: baris `run_log` fase `edge_inference` berstatus `ok` untuk tanggal sesi.
 - Batas jaminan: pemicu dan hak akses melindungi dari kesalahan perekam dan penulisan ulang tak sengaja, bukan dari pemilik server (superuser bisa mengubah apa pun).
 - Bukti: [ROADMAP](ROADMAP.md) tahap 4; `sql/v2_schema.sql`.
-- Status: berlaku; DDL belum dijalankan.
+- Status: berlaku; DDL dijalankan 2026-12-09 23:5x WIB (hash `sql/v2_schema.sql` `309b159b...`), diverifikasi di LOG.

@@ -1,6 +1,6 @@
 # vg-core
 
-Pure logic, no I/O. Input rows in, results out. Section letters refer to `V2-ALGORITHMS.md` in the repo `idx`.
+Pure logic, no I/O. Input rows in, results out. Section letters refer to `docs/spec/ALGORITHMS.md`.
 
 | `src/` | Contents |
 |---|---|

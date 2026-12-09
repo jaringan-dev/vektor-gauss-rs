@@ -1,7 +1,6 @@
 # studies
 
-Analysis scripts on exported data (data in `VG_DATA_DIR`, default `~/vg-data`; see `../data/README.md`). Results are written up in the repo `idx`
-(`V2-STUDI-*.md`, `V2-FREKUENSI-ABC.md`), not here. Rules: 2023-2024 only until parameters are frozen (2025+ is sealed, drop it at load time);
+Analysis scripts on exported data (data in `VG_DATA_DIR`, default `~/vg-data`; see `../data/README.md`). Results are written up in `../docs/studies/`, not here. Rules: the 2025-to-December-2026 period was opened once for the frozen test (D-014) and must not be used to tune anything; exploration scripts keep dropping 2025+ at load time;
 no tuning of parameters on data that is later used as evidence. Setup: `python3 -m venv .venv && .venv/bin/pip install -r requirements.txt`.
 
 | Script | Question |

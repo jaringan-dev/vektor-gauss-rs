@@ -1,0 +1,12 @@
+#!/bin/sh
+# Refuse data files and big files: production data must never enter the repository (see data/README.md).
+bad=0
+for f in $(git diff --cached --name-only --diff-filter=AM); do
+  case "$f" in
+    data/MANIFEST.tsv) ;;
+    *.tsv|*.csv|*.gz|*.parquet|*.dump|*.sqlite) echo "refused (data file): $f"; bad=1; continue;;
+  esac
+  size=$(git cat-file -s ":$f" 2>/dev/null || echo 0)
+  if [ "$size" -gt 1048576 ]; then echo "refused (over 1 MB): $f"; bad=1; fi
+done
+[ "$bad" -eq 0 ] || { echo "Data belongs in ~/vg-data, not in git."; exit 1; }

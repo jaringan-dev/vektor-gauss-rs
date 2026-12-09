@@ -1,4 +1,4 @@
-"""Prepares the inputs of every ticker-session in an export2.sql export for tests/real_tags.rs.
+"""Prepares the inputs of every ticker-session in an sql/parity_tags_20s.sql export for tests/real_tags.rs.
 Usage: tags_real.py EXPORT.tsv OUT.json
 
 This script does what the SQL of `compute_day` does (which month-end rows were available, the free-float rule, the

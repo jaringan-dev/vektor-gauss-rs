@@ -1,6 +1,6 @@
 //! Stage 3b, F.4 step 1: how often do arms A, B and C fire? FREQUENCY ONLY, no returns on purpose, so the parameters
-//! can still be changed before they are frozen. Input: the TSV of `parity/export3.sql`.
-//!     cargo run --release -p vg-core --example freq_count -- export3.tsv [signal_days]
+//! can still be changed before they are frozen. Input: the TSV of `sql/freq_prices_360s.sql`.
+//!     cargo run --release -p vg-core --example freq_count -- FILE.tsv [signal_days]      (FILE = - reads stdin, e.g. from zcat)
 
 use std::collections::BTreeMap;
 
@@ -44,7 +44,14 @@ struct Day {
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
-    let text = std::fs::read_to_string(&args[1]).expect("export file");
+    let text = if args[1] == "-" {
+        // `zcat ~/vg-data/freq_prices_1100s.tsv.gz | cargo run ... -- - 938`
+        let mut t = String::new();
+        std::io::Read::read_to_string(&mut std::io::stdin(), &mut t).expect("stdin");
+        t
+    } else {
+        std::fs::read_to_string(&args[1]).expect("export file")
+    };
     let signal_days: usize = args.get(2).map_or(210, |v| v.parse().unwrap());
 
     let mut section = "";

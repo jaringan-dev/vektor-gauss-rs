@@ -1,4 +1,4 @@
--- Read-only export for tags_real.py: everything compute_day reads for the 20 newest sessions that have signal_components
+-- Read-only export for parity/tags_real.py: everything compute_day reads for the 20 newest sessions that have signal_components
 -- (window: 45 trading days). Run with: psql -X -q -At -v ON_ERROR_STOP=1. Text (TSV) with \N for NULL. Keep it out of the repository.
 BEGIN TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY;
 SET LOCAL ROLE vg_ro;

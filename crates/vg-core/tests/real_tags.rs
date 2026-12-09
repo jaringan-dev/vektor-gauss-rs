@@ -1,4 +1,4 @@
-//! Rust against what production STORED, on an export of real sessions (`parity/export2.sql`, prepared by
+//! Rust against what production STORED, on an export of real sessions (`sql/parity_tags_20s.sql`, prepared by
 //! `parity/tags_real.py`). Set `VG_REAL_TAGS` to the prepared JSON; without it the test is skipped.
 //! Compares every stored component column and the tags of each ticker-session. The export holds feed data: keep it
 //! out of the repository.

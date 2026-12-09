@@ -1,4 +1,4 @@
--- Read-only export for real.py (20 newest sessions with broker ladders). Run it with psql -X -q -v ON_ERROR_STOP=1.
+-- Read-only export for parity/real.py (20 newest sessions with broker ladders). Run it with psql -X -q -v ON_ERROR_STOP=1.
 BEGIN TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY;
 SET LOCAL ROLE vg_ro;
 SET LOCAL statement_timeout = '120s';

@@ -1,5 +1,6 @@
-# Study of broker_levels, 2023-2024 ONLY (2025+ is sealed and dropped at load time).
-import gzip, io, sys, pandas as pd, numpy as np
+# Study of broker_levels, 2023-2024 ONLY (2025+ is sealed and dropped at load time). Input: broker_levels_full.tsv.gz (sql/broker_levels_full.sql) and freq_prices_1100s.tsv.gz (sql/freq_prices_1100s.sql) in VG_DATA_DIR..
+import gzip, io, os, sys, pandas as pd, numpy as np
+DATA = os.environ.get("VG_DATA_DIR", os.path.expanduser("~/vg-data"))   # data lives outside the repo: see data/README.md
 CUT = "2024-12-31"
 def section(path, name, end_names, cols, usecols=None):
     # find line range of a section in a gz TSV
@@ -15,7 +16,7 @@ def section(path, name, end_names, cols, usecols=None):
     return pd.read_csv(io.StringIO("".join(lines)), sep="\t", header=None, names=cols, na_values=["\\N"])
 # levels: stream, drop sealed years early
 rows = []
-with gzip.open("/home/thinkpad/vg-data/broker_levels.tsv.gz", "rt") as f:
+with gzip.open(f"{DATA}/broker_levels_full.tsv.gz", "rt") as f:
     on = False
     for ln in f:
         if ln[0] == "#":
@@ -29,7 +30,7 @@ lv = pd.read_csv(io.StringIO("".join(rows)), sep="\t", header=None, names=["d","
 print("level rows 2023-2024:", len(lv), "sessions:", lv.d.nunique(), lv.d.min(), lv.d.max())
 # day value from the price export (only dates <= CUT kept)
 pr = []
-with open("export4.tsv") as f:
+with gzip.open(f"{DATA}/freq_prices_1100s.tsv.gz", "rt") as f:
     on = False
     for ln in f:
         if ln[0] == "#":
@@ -40,7 +41,7 @@ with open("export4.tsv") as f:
 dv = pd.DataFrame(pr, columns=["d","ticker","value"])
 # stored bpi3 for validation
 st = []
-with open("export4.tsv") as f:
+with gzip.open(f"{DATA}/freq_prices_1100s.tsv.gz", "rt") as f:
     on = False
     for ln in f:
         if ln[0] == "#":

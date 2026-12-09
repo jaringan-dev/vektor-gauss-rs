@@ -6,3 +6,4 @@ spikes/*/Cargo.lock
 __pycache__/
 crates/vg-core/tests/fixtures/tags_parity.json
 crates/vg-core/tests/fixtures/loaders_parity.json
+crates/vg-core/tests/fixtures/ta_parity.json

@@ -19,7 +19,9 @@ pub mod orderflow;
 pub mod ownership;
 pub mod params;
 pub mod session;
+pub mod setup;
 pub mod tags;
+pub mod technical;
 
 use std::collections::BTreeSet;
 

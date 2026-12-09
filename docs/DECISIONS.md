@@ -1,0 +1,159 @@
+---
+id: decisions
+title: "Log keputusan"
+type: decision
+status: current
+updated: 2026-12-09
+stage: all
+tags: [decisions, owner, rationale, adr]
+aliases: []
+supersedes: []
+---
+
+# Log keputusan
+
+Log ini hanya ditambah. Satu keputusan per bagian: siapa memutuskan, apa, kenapa, bukti, dan statusnya. Keputusan yang dibatalkan tidak dihapus; diberi status `diganti oleh D-xxx`.
+
+## D-001 v2 menggabungkan bandarmologi dan analisis teknikal
+
+Keputusan D-001 (2026-12-09, Pemilik (PRD P1)): v2 menjadi alat riset yang menggabungkan bandarmologi dengan teknikal menjadi setup berstatus, berzona masuk, dan bertrigger.
+
+- Alasan: Pertanyaan riset: apakah flow menambah pada teknikal.
+- Bukti: [PRD](spec/PRD.md) bagian 2
+- Status: berlaku
+
+## D-002 Zona masuk, trigger, dan label setup boleh ditampilkan
+
+Keputusan D-002 (2026-12-09, Pemilik (PRD P2)): Sistem boleh menampilkan zona masuk dan trigger serta label seperti PRIME dan HOLD. Ini mengubah aturan bahasa deskriptif-saja produksi, hanya untuk v2.
+
+- Alasan: Setup tanpa zona tidak bisa dipakai.
+- Bukti: [PRD](spec/PRD.md) bagian 2
+- Status: berlaku
+
+## D-003 Skema database sama, hasil v2 ke skema v2
+
+Keputusan D-003 (2026-12-09, Pemilik (PRD P3)): v2 memakai skema database yang sama dengan produksi; hasil v2 ditulis ke skema tambahan `v2`.
+
+- Alasan: Rollback ke Python tetap mungkin; paritas bisa dibandingkan.
+- Bukti: [PRD](spec/PRD.md) bagian 2
+- Status: berlaku; skema `v2` belum dibuat (tahap 4)
+
+## D-004 Rilis Rust pertama mencakup semuanya
+
+Keputusan D-004 (2026-12-09, Pemilik (PRD P4)): Rilis Rust pertama memuat engine, web, pengambil data, dan EOD. Bagian yang gagal di Rust tetap Python.
+
+- Alasan: Menghindari dua basis kode jangka panjang.
+- Bukti: [PRD](spec/PRD.md) bagian 2
+- Status: berlaku
+
+## D-005 Arsitektur dimatangkan di awal, penyesuaian sambil jalan
+
+Keputusan D-005 (2026-12-09, Pemilik (PRD P5)): Arsitektur dan struktur algoritma dimatangkan di awal; parameter baru dibeku sesudah hitungan frekuensi.
+
+- Alasan: Persetujuan bukan pembekuan.
+- Bukti: [PRD](spec/PRD.md) bagian 2 dan 8
+- Status: berlaku
+
+## D-006 Parameter teknikal dan syarat PRIME sesuai usulan
+
+Keputusan D-006 (2026-12-09, Pemilik (PRD Q1 sampai Q3)): EMA 20/50, squeeze persentil 10 dari 60 sesi, breakout 20 sesi, extension 3 ATR. PRIME butuh flow akumulasi dan squeeze dan breakout. Rezim pasar bukan syarat setup, hanya memecah hasil.
+
+- Alasan: Longgarkan hanya bila frekuensi terlalu jarang; ternyata tidak perlu untuk uji retrospektif.
+- Bukti: [PRD](spec/PRD.md) bagian 8; [FREQUENCY-ABC](studies/FREQUENCY-ABC.md)
+- Status: dibeku di 2.0.0
+
+## D-007 Setup yang Not supported disembunyikan garisnya
+
+Keputusan D-007 (2026-12-09, Pemilik (PRD Q4)): Bila uji menyatakan Not supported, garis zona disembunyikan dan status ditampilkan, sama dengan aturan situs sekarang.
+
+- Alasan: Mencegah garis yang tampak meyakinkan tanpa bukti.
+- Bukti: [PRD](spec/PRD.md) bagian 8
+- Status: berlaku
+
+## D-008 Pengambilan data IDX tetap Python
+
+Keputusan D-008 (2026-12-09, PRD Q5 dan hasil tahap 0b): Bagian yang tidak lolos Cloudflare IDX atau gagal membaca PDF tetap Python. Tahap 0b: HTTP 403 dari Rust sementara `curl_cffi` lolos dari laptop yang sama.
+
+- Alasan: Sebab 403 belum diketahui; hanya satu profil browser dicoba.
+- Bukti: [RUST-DESIGN](spec/RUST-DESIGN.md) bagian 7.1
+- Status: berlaku; konfirmasi permanen menunggu pemilik
+
+## D-009 Produksi Python baca-saja sampai evaluasi forward 2027
+
+Keputusan D-009 (2026-12-09, Pemilik): Engine, ruleset, dan tag produksi tidak diubah sebelum evaluasi forward 2027-02-15 dan 2027-03-01.
+
+- Alasan: Menjaga register forward produksi tetap sah.
+- Bukti: [LOG](LOG.md)
+- Status: berlaku
+
+## D-010 Akses database hanya baca-saja lewat ssh dan psql
+
+Keputusan D-010 (2026-12-09, Pemilik): Transaksi READ ONLY, `SET LOCAL ROLE vg_ro`, ROLLBACK. Tidak ada port forwarding: `sshd` VPS memakai `AllowTcpForwarding remote` dan tidak disiasati. `PgSource` baru berjalan di VPS (tahap 6).
+
+- Alasan: Pemilik memilih "tulis dulu, uji lewat psql".
+- Bukti: [LOG](LOG.md) entri tahap 2.2c
+- Status: berlaku
+
+## D-011 Data produksi tidak pernah di-commit
+
+Keputusan D-011 (2026-12-09, Pemilik): Data produksi disimpan di `~/vg-data/` (di luar repo, folder bisa diganti dengan `VG_DATA_DIR`) dan dijelaskan oleh `data/MANIFEST.tsv`; pengait pra-commit menolak file data dan file di atas 1 MB.
+
+- Alasan: Data akan membesar; repo harus kecil dan bisa dibaca AI.
+- Bukti: `data/README.md`
+- Status: berlaku
+
+## D-012 Nama file dan folder dalam bahasa Inggris
+
+Keputusan D-012 (2026-12-09, Pemilik): Nama berkas Inggris; isi dokumen boleh Indonesia.
+
+- Alasan: Konvensi proyek.
+- Bukti: [STATUS](STATUS.md)
+- Status: berlaku
+
+## D-013 Periode studi: 2023-2024 eksplorasi, 2025 sampai Desember 2026 tersegel
+
+Keputusan D-013 (2026-12-09, Pemilik): Eksplorasi hanya pada 2023-2024. Periode 2025 sampai Desember 2026 tidak dilihat sampai parameter dibeku. Daftar varian maksimal 10 dan semuanya dicatat; horizon return utama dikunci 5 sesi.
+
+- Alasan: Mencegah overfitting pada data yang sama dengan bukti.
+- Bukti: [BROKER-LEVELS](studies/BROKER-LEVELS-2023-2024.md); [RETURN](studies/RETURN-2023-2024.md)
+- Status: terpenuhi
+
+## D-014 Opsi A: bekukan parameter usulan 2.0.0, buka periode tersegel satu kali
+
+Keputusan D-014 (2026-12-09, Pemilik): Parameter usulan dibeku apa adanya (tag `freeze-v2.0.0`, commit `bd8be1bb`, manifest `freeze/v2.0.0.sha256`). Aturan keputusan didaftarkan sebelum data tersegel dibuka; dijalankan sekali, hasil `Inconclusive`. Pilihan interpretasi tahap 3a (persentil linear, `<=` dan `>`, riwayat minimum, rezim BEAR) ikut beku.
+
+- Alasan: Studi eksplorasi tidak memberi alasan mengubah parameter; tidak ada yang disetel, jadi tidak ada yang bisa overfit.
+- Bukti: [FREEZE-1](registry/FREEZE-1.md); [SEALED-TEST-1](registry/SEALED-TEST-1.md)
+- Status: berlaku; perubahan = versi baru
+
+## D-015 Biaya transaksi 0,4% terverifikasi dengan tarif broker pemilik
+
+Keputusan D-015 (2026-12-09, Pemilik): Saham reguler: fee beli 0,15% + fee jual 0,25% = 0,40% pulang-pergi (termasuk PPh final, levy, PPN). Bea meterai Rp10.000 per hari bila nilai di atas Rp10 juta; datafeed Rp16.650 per bulan diabaikan. Spread 1 tick dan dampak pasar tetap asumsi.
+
+- Alasan: Angka 0,4% di register produksi tadinya asumsi tanpa dasar tarif; kini cocok dengan tarif nyata.
+- Bukti: [SEALED-TEST-1](registry/SEALED-TEST-1.md) catatan biaya
+- Status: berlaku
+
+## D-016 Konteks AI: dokumen siap-RAG dengan indeks pencarian lokal
+
+Keputusan D-016 (2026-12-09, Pemilik): Dokumen proyek ditulis per potongan kecil dengan metadata dan dicari lewat `tools/kb.py` (SQLite FTS5, tanpa layanan luar). Embedding dan server MCP ditunda.
+
+- Alasan: Model apa pun harus bisa mengambil konteks tanpa membaca semuanya, dan tanpa data keluar.
+- Bukti: `AGENTS.md`; [INDEX](INDEX.md)
+- Status: berlaku
+
+## D-017 Push ke GitHub hanya bila diminta pemilik
+
+Keputusan D-017 (2026-12-09, Pemilik): Commit dibuat lokal; push dilakukan atas perintah. Tag pembekuan ikut di-push atas perintah.
+
+- Alasan: Kebiasaan kerja pemilik.
+- Bukti: [LOG](LOG.md)
+- Status: berlaku
+
+## D-018 Fokus ke Rust, dokumen pindah ke repo ini
+
+Keputusan D-018 (2026-12-09, Pemilik): Repo `idx` (dokumen lama) dan `vektor-gauss-idx` (produksi) tidak dikerjakan lagi. Semua dokumen v2 kini di `docs/` repo ini. Produksi tetap berjalan sebagai sumber data dan acuan paritas baca-saja.
+
+- Alasan: "Fokus kita ke Rust." Asumsi peran produksi perlu konfirmasi (lihat STATUS butir 5).
+- Bukti: [ROADMAP](ROADMAP.md) ketergantungan pada produksi
+- Status: berlaku

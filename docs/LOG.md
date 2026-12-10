@@ -225,3 +225,7 @@ Keduanya deskriptif: **Not tested** sebagai sinyal.
 ## 2026-12-10: Screener, tab Price movers
 
 `/screener?tab=movers`: lima papan (gainer, loser, value, volume, frequency), 20 teratas, tiga pemimpin tiap papan, saklar "Liquid only" (nilai di atas Rp5M) dan "Regular board only"; aturan dari `movers.py` produksi (`crates/vg-web/src/movers.rs`, 4 tes). `/movers` dialihkan (301). **Paritas dengan Python:** fungsi `rank` produksi dijalankan pada data lokal; urutan saham sama persis pada 100 kombinasi (5 sesi, 5 papan, 4 saklar). Yang diperiksa urutan saham, bukan format angka. Blok "From the data feed" produksi (market cap dan daftar milik feed) tidak dibuat.
+
+## 2026-12-10: Brokers, tab Retail flow
+
+`/brokers?tab=retail`: net broker ritel (YP, XL, XC, PD, AG, CP; daftar heuristik) per saham selama 15 sesi terakhir tabel broker lengkap, dua sisi penuh, urut rupiah atau porsi; aturan dari `retailflow.py` produksi (`crates/vg-web/src/retail.rs`, 4 tes). `/retail-flow` dialihkan (301). **Paritas dengan Python:** SQL dan fungsi `build` produksi dijalankan apa adanya pada data lokal (15 sesi sampai 2026-12-09): 41 saham jual dan 63 beli, urutan dan 1.352 sel per urutan sama (toleransi pembulatan). Halaman menyebut hasil uji produksi 17 Nov 2026 (tidak ada edge); uji itu tidak diulang di Rust, dan uji mingguan produksi tidak ditampilkan.

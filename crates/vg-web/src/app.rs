@@ -2,7 +2,7 @@
 
 use crate::pages::{self, Ladder, Run, SetupRow};
 use crate::ui::Ctx;
-use crate::{brokers, inventory, movers, screener, stalker};
+use crate::{brokers, inventory, movers, retail, screener, stalker};
 use crate::{valid_date, valid_ticker};
 use vg_core::setup::{flow_state, FlowState};
 use vg_core::technical::{adjusted_series, compute_indicators};
@@ -552,9 +552,96 @@ fn brokers_view(src: &mut dyn Source, ctx: &Ctx, date: Option<&str>, query: &str
             q("unit").as_deref(),
             q("investor").as_deref(),
         )?),
+        "retail" => pages::retail_body(&retail_page(src, retail::valid_sort(q("sort").as_deref()))?),
         _ => pages::dominant_body(&dominant_page(src, date, q("min").as_deref())?),
     };
     Ok(pages::brokers_shell(ctx, tab, &body))
+}
+
+/// The last `retail::WINDOW` sessions of the complete broker table. Dates come from the database, codes from the shared list.
+fn retail_page(src: &mut dyn Source, sort: &'static str) -> Result<pages::RetailPage, String> {
+    let mut days: Vec<String> = Vec::new();
+    for r in src
+        .query(&format!(
+            "WITH RECURSIVE d AS (SELECT max(session_date) AS s FROM broker_flows_full UNION ALL \
+SELECT (SELECT max(session_date) FROM broker_flows_full WHERE session_date < d.s) FROM d WHERE d.s IS NOT NULL) \
+SELECT s::text FROM d WHERE s IS NOT NULL LIMIT {}",
+            retail::WINDOW
+        ))
+        .map_err(err)?
+    {
+        days.push(rows::text(&r[0]).map_err(err)?);
+    }
+    days.sort();
+    let mut page = pages::RetailPage {
+        sort,
+        start: days.first().cloned().unwrap_or_default(),
+        end: days.last().cloned().unwrap_or_default(),
+        n_days: days.len(),
+        built: Default::default(),
+    };
+    if days.is_empty() {
+        return Ok(page);
+    }
+    let list = date_list(&days);
+    let codes: Vec<String> = vg_core::cohort::brokers::RETAIL_BROKERS
+        .iter()
+        .map(|c| format!("'{c}'"))
+        .collect();
+    let codes = codes.join(",");
+    let sum = |col: &str| format!("coalesce(sum({col}) FILTER (WHERE broker_code IN ({codes})), 0)::float8");
+    let mut stock_days = Vec::new();
+    for r in src
+        .query(&format!(
+            "SELECT ticker, session_date::text, {}, {}, {}, {}, coalesce(sum(buy_val), 0)::float8 FROM broker_flows_full \
+WHERE session_date IN ({list}) GROUP BY ticker, session_date",
+            sum("buy_val"),
+            sum("sell_val"),
+            sum("buy_vol"),
+            sum("sell_vol")
+        ))
+        .map_err(err)?
+    {
+        let f = |i: usize| {
+            rows::f64_opt(&r[i])
+                .map(|v| v.unwrap_or(0.0))
+                .map_err(err)
+        };
+        stock_days.push(retail::Day {
+            ticker: rows::text(&r[0]).map_err(err)?,
+            session: rows::text(&r[1]).map_err(err)?,
+            buy: f(2)?,
+            sell: f(3)?,
+            buy_vol: f(4)?,
+            sell_vol: f(5)?,
+            value: f(6)?,
+        });
+    }
+    let mut prices: std::collections::BTreeMap<String, retail::Price> = Default::default();
+    for r in src
+        .query(&format!(
+            "SELECT ticker, session_date::text, close::float8, prev::float8 FROM price_bars WHERE session_date IN ({list}) ORDER BY ticker, session_date"
+        ))
+        .map_err(err)?
+    {
+        let d = rows::text(&r[1]).map_err(err)?;
+        let close = rows::f64_opt(&r[2]).map_err(err)?;
+        let prev = rows::f64_opt(&r[3]).map_err(err)?;
+        let p = prices.entry(rows::text(&r[0]).map_err(err)?).or_default();
+        if d == page.start {
+            p.before = prev;
+        }
+        if d == page.end {
+            p.now = close;
+        }
+        if let (Some(c), Some(pv)) = (close, prev) {
+            if c > 0.0 && pv > 0.0 {
+                p.change = Some((1.0 + p.change.unwrap_or(0.0)) * (c / pv) - 1.0);
+            }
+        }
+    }
+    page.built = retail::build(&stock_days, days.len(), &prices, sort);
+    Ok(page)
 }
 
 fn screener_view(src: &mut dyn Source, ctx: &Ctx, date: Option<&str>, query: &str) -> Result<String, String> {
@@ -811,6 +898,9 @@ pub fn route(src: &mut dyn Source, url: &str) -> (u16, String) {
     if path == "/health" {
         return (301, "/system".into());
     }
+    if path == "/retail-flow" {
+        return (301, "/brokers?tab=retail".into());
+    }
     if path == "/movers" {
         return (301, "/screener?tab=movers".into());
     }
@@ -915,6 +1005,7 @@ mod tests {
     fn old_health_address_redirects_to_system() {
         assert_eq!(get("/health"), (301, "/system".into()));
         assert_eq!(get("/movers"), (301, "/screener?tab=movers".into()));
+        assert_eq!(get("/retail-flow"), (301, "/brokers?tab=retail".into()));
     }
 
     #[test]

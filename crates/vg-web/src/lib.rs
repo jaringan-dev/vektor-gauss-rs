@@ -6,6 +6,7 @@ pub mod brokers;
 pub mod inventory;
 pub mod movers;
 pub mod pages;
+pub mod retail;
 pub mod screener;
 pub mod stalker;
 pub mod ui;

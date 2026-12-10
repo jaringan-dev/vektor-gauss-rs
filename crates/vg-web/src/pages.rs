@@ -395,10 +395,11 @@ fn dom_table(rows: &[DomRow], date: &str) -> String {
     )
 }
 
-pub const BROKER_TABS: [(&str, &str); 3] = [
+pub const BROKER_TABS: [(&str, &str); 4] = [
     ("dominant", "One broker over half"),
     ("stalker", "Broker stalker"),
     ("inventory", "Broker inventory"),
+    ("retail", "Retail flow"),
 ];
 
 /// The tab to show: an unknown value falls back to the first.
@@ -418,6 +419,109 @@ pub fn brokers_shell(ctx: &Ctx, tab: &str, body: &str) -> String {
         "What did the brokers do: over half of a stock, one house, one stock over time?",
         &format!("{t}{body}"),
     )
+}
+
+pub struct RetailPage {
+    pub sort: &'static str,
+    /// First and last session of the window and how many it has; empty when there is no broker data.
+    pub start: String,
+    pub end: String,
+    pub n_days: usize,
+    pub built: crate::retail::Built,
+}
+
+fn retail_table(rows: &[crate::retail::Row], selling: bool, end: &str) -> String {
+    if rows.is_empty() {
+        return "<p class=\"mute\">No stock reaches either listing rule on this side.</p>".into();
+    }
+    let pct = |v: Option<f64>| Cell::pct(v.map(|x| x * 100.0));
+    let price = |v: Option<f64>| grouped(v.filter(|x| *x != 0.0));
+    let body: Vec<Vec<Cell>> = rows
+        .iter()
+        .map(|r| {
+            let mut last = format!("{:+.2}", r.last_net / 1e9);
+            if r.last_day != end {
+                last.push_str(&format!(" ({})", r.last_day));
+            }
+            vec![
+                Cell::link(&format!("/stock/{}?tab=flow", r.ticker), &r.ticker),
+                Cell::text(&format!("{:+.2}", r.net / 1e9)),
+                Cell::text(&format!(
+                    "{:+.1}%{}",
+                    r.share * 100.0,
+                    if r.rupiah_only { " (Rp rule)" } else { "" }
+                )),
+                Cell::text(&format!(
+                    "{} of {}",
+                    if selling { r.sold_days } else { r.bought_days },
+                    r.days
+                )),
+                Cell::text(&format!("{} to {}", price(r.price.before), price(r.price.now))),
+                pct(r.price.change),
+                Cell::text(&format!("{} / {}", price(r.avg_buy), price(r.avg_sell))),
+                pct(r.vs_avg),
+                Cell::text(&last),
+                Cell::num(Some(r.value / 1e9), 1),
+            ]
+        })
+        .collect();
+    table(
+        &[
+            "Stock",
+            "Retail net (Rp bn)",
+            "% of value",
+            if selling { "Sold on" } else { "Bought on" },
+            "Price before / now",
+            "Change",
+            "Retail avg buy / sell",
+            if selling {
+                "Now vs retail avg sell"
+            } else {
+                "Now vs retail avg buy"
+            },
+            "Last session (Rp bn)",
+            "Value (Rp bn)",
+        ],
+        &body,
+    )
+}
+
+pub fn retail_body(p: &RetailPage) -> String {
+    if p.n_days == 0 {
+        return "<p class=\"mute\">No broker table in this database.</p>".into();
+    }
+    let b = &p.built;
+    let mut s = format!(
+        "<p class=\"mute\">{} sessions, {} to {}. Retail brokers (a heuristic list; one broker serves many kinds of clients): {}. {} stocks have data; {} traded too little and {} have too few sessions.</p>",
+        p.n_days,
+        esc(&p.start),
+        esc(&p.end),
+        vg_core::cohort::brokers::RETAIL_BROKERS.join(", "),
+        b.n_stocks,
+        b.small,
+        b.thin
+    );
+    s.push_str("<p><b>Tested, no edge.</b> Production tested this rule on 2023 to Nov 2026 (in-sample, 5-session return against stocks of the same size and liquidity): after sector and momentum controls neither list differs significantly from its peers, and both are far below trading costs. Not re-run here. Who traded, not a signal.</p>");
+    s.push_str("<div class=\"tabs\">");
+    for (k, l) in [("rp", "Sort by rupiah net"), ("share", "Sort by share of value")] {
+        s.push_str(&format!(
+            "<a href=\"/brokers?tab=retail&amp;sort={k}\"{}>{l}</a>",
+            if k == p.sort { " class=\"on\"" } else { "" }
+        ));
+    }
+    s.push_str("</div>");
+    s.push_str(&format!(
+        "<h2>Retail net selling ({})</h2>{}",
+        b.sell.len(),
+        retail_table(&b.sell, true, &p.end)
+    ));
+    s.push_str(&format!(
+        "<h2>Retail net buying ({})</h2>{}",
+        b.buy.len(),
+        retail_table(&b.buy, false, &p.end)
+    ));
+    s.push_str(&details("How to read", "<p>Listed when the retail net is at least 5% of the stock's traded value or at least Rp50B (marked \"Rp rule\"), it traded at least Rp1B a session on average, and it has a broker table on at least 10 of the sessions. \"Before\" is the reference price before the first session; the change is chained day by day. \"Retail avg\" is the average price those brokers paid and received. A negative \"now vs avg\" means the stock trades below that price.</p>"));
+    s
 }
 
 pub fn brokers(ctx: &Ctx, b: &Brokers) -> String {

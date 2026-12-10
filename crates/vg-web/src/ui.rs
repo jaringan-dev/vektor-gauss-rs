@@ -297,6 +297,41 @@ pub fn sparkline(values: &[Option<f64>]) -> String {
     format!("<svg class=\"spark\" width=\"120\" height=\"28\" viewBox=\"0 0 120 28\" role=\"img\"><polyline fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" points=\"{}\"/></svg>", path.join(" "))
 }
 
+/// Colours of the up to ten lines of `lines_chart` (five buyers, five sellers).
+pub const LINE_COLORS: [&str; 10] = [
+    "#3ecf8e", "#4aa3ff", "#f5b84b", "#b48cff", "#2fd4d4", "#ff6b6b", "#ff9f43", "#e056a0", "#a3a3a3", "#c8d94a",
+];
+
+/// Running-net lines over days (oldest first): (values, dashed). A zero line is drawn; nothing is drawn for fewer than two days.
+pub fn lines_chart(lines: &[(Vec<f64>, bool)]) -> String {
+    let n = lines.iter().map(|l| l.0.len()).max().unwrap_or(0);
+    if n < 2 {
+        return String::new();
+    }
+    let all = lines.iter().flat_map(|l| l.0.iter().copied()).filter(|v| v.is_finite());
+    let (lo, hi) = all.fold((0.0f64, 0.0f64), |(l, h), v| (l.min(v), h.max(v)));
+    let span = if hi > lo { hi - lo } else { 1.0 };
+    let (w, h) = (720.0, 240.0);
+    let y = |v: f64| h - 8.0 - (v - lo) / span * (h - 16.0);
+    let mut s = format!("<svg class=\"chart\" width=\"100%\" viewBox=\"0 0 {w} {h}\" role=\"img\"><line x1=\"0\" x2=\"{w}\" y1=\"{0:.1}\" y2=\"{0:.1}\" stroke=\"currentColor\" stroke-opacity=\".35\" stroke-dasharray=\"2 3\"/>", y(0.0));
+    for (i, (vals, dashed)) in lines.iter().enumerate() {
+        let pts: Vec<String> = vals
+            .iter()
+            .enumerate()
+            .filter(|(_, v)| v.is_finite())
+            .map(|(k, v)| format!("{:.1},{:.1}", k as f64 / (n - 1) as f64 * (w - 2.0) + 1.0, y(*v)))
+            .collect();
+        s.push_str(&format!(
+            "<polyline fill=\"none\" stroke=\"{}\" stroke-width=\"1.6\"{} points=\"{}\"/>",
+            LINE_COLORS[i % LINE_COLORS.len()],
+            if *dashed { " stroke-dasharray=\"5 3\"" } else { "" },
+            pts.join(" ")
+        ));
+    }
+    s.push_str("</svg>");
+    s
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -375,6 +410,15 @@ mod tests {
         assert!(!s.contains("NaN"));
         let flat = sparkline(&[Some(5.0), Some(5.0)]);
         assert!(flat.contains("polyline") && !flat.contains("NaN") && !flat.contains("inf"));
+    }
+
+    #[test]
+    fn lines_chart_stays_in_its_box() {
+        assert_eq!(lines_chart(&[(vec![1.0], false)]), "");
+        let s = lines_chart(&[(vec![0.0, 5.0, -3.0], false), (vec![f64::NAN, 1.0, 2.0], true)]);
+        assert!(s.contains("polyline") && s.contains("stroke-dasharray=\"5 3\""));
+        assert!(!s.contains("NaN") && !s.contains("inf"));
+        assert!(!lines_chart(&[(vec![2.0, 2.0], false)]).contains("NaN")); // flat line
     }
 
     #[test]

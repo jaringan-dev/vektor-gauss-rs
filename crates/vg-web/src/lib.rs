@@ -3,7 +3,9 @@
 
 pub mod app;
 pub mod brokers;
+pub mod inventory;
 pub mod pages;
+pub mod stalker;
 pub mod ui;
 
 /// HTML-escape text for element content and quoted attributes.

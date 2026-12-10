@@ -205,3 +205,11 @@ Atas persetujuan pemilik dipasang `/etc/systemd/system/vg-record.service` dan `v
 **Halaman `/brokers` (tab "One broker over half"):** aturan sama dengan `dominant.py` produksi: hanya tabel lengkap (jumlah beli dan jual beda paling banyak 1%), nilai hari = jumlah beli semua broker, porsi harus di atas 50%, seri jatuh ke kode broker yang lebih besar, pilihan nilai minimum dibatasi daftar putih. **Paritas dengan Python:** fungsi `shape` produksi disalin apa adanya dan dijalankan pada data lokal; daftar saham, broker, dan persentase di halaman Rust sama persis pada 6 hari uji (2026-12-09 dengan minimum Rp1M dan 0, 11-27, 11-16, 11-20 dengan Rp5M, 12-03). Hasil 2025-03-14 berbeda hanya karena pemilih tanggal terbatas 20 sesi terbaru dan jatuh ke sesi terbaru, sama seperti produksi. Tidak ada stock-day tidak lengkap di data nyata, jadi cabang itu hanya teruji lewat tes unit.
 
 **Belum:** penanda "crossing day" (butuh `nonreg_value` di `price_bars`), tab per broker (stalker), tab Retail flow dan Inventory.
+
+## 2026-12-10: Brokers, tab Stalker dan Inventory
+
+Dua tab baru di `/brokers` (`?tab=stalker`, `?tab=inventory`), aturan dari `stalker.py` dan `inventory.py` produksi: hanya hari dengan tabel lengkap (beli dan jual beda paling banyak 1%); Stalker tidak menampilkan apa pun bila kurang dari separuh stock-day lengkap; Inventory tidak menampilkan apa pun bila kurang dari 80% hari ber-baris lengkap; asing = daftar bersama `FOREIGN_BROKERS`. Logika murni di `stalker.rs` dan `inventory.rs` (10 tes unit), SQL di `app.rs`, grafik garis SVG di `ui::lines_chart`. Tanpa kandil harga (belum), tanpa tombol-tombol lanjutan produksi.
+
+**Pemeriksaan silang:** SQL terpisah pada data lokal sama persis dengan halaman: Stalker AK 5 hari (5 saham teratas, net dan hari di sisinya) dan Inventory BBCA 1M (BK 948,55 mi 13/21; BB 539,62 mi 13/20; KZ 482,29 mi 13/21). Ini cek terhadap SQL sendiri, bukan menjalankan kode Python produksi. Tidak disebut paritas Python.
+
+Keduanya deskriptif: **Not tested** sebagai sinyal.

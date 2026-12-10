@@ -1,8 +1,8 @@
 //! Request handling: a URL in, (status, body) out, over any `vg_db::Source` (so it is testable without a database).
 
-use crate::brokers;
 use crate::pages::{self, Ladder, Run, SetupRow};
 use crate::ui::Ctx;
+use crate::{brokers, inventory, stalker};
 use crate::{valid_date, valid_ticker};
 use vg_core::setup::{flow_state, FlowState};
 use vg_core::technical::{adjusted_series, compute_indicators};
@@ -209,13 +209,7 @@ fn stock(
     )))
 }
 
-fn brokers(
-    src: &mut dyn Source,
-    ctx: &Ctx,
-    date: Option<&str>,
-    min: Option<&str>,
-    tab: Option<&str>,
-) -> Result<String, String> {
+fn dominant_page(src: &mut dyn Source, date: Option<&str>, min: Option<&str>) -> Result<pages::Brokers, String> {
     let mut days = Vec::new();
     for r in src
         .query(
@@ -279,21 +273,288 @@ SELECT s::text FROM d WHERE s IS NOT NULL LIMIT 20",
             change_pct: change.get(&s.ticker).copied(),
         }
     };
-    Ok(pages::brokers(
-        ctx,
-        &pages::Brokers {
-            session,
-            days,
-            min_value,
-            n_stocks: stocks.len(),
-            n_shown,
-            n_below: stocks.len() - n_shown,
-            incomplete,
-            buys: buys.iter().map(|s| mk(s, true)).collect(),
-            sells: sells.iter().map(|s| mk(s, false)).collect(),
-        },
-        tab,
-    ))
+    Ok(pages::Brokers {
+        session,
+        days,
+        min_value,
+        n_stocks: stocks.len(),
+        n_shown,
+        n_below: stocks.len() - n_shown,
+        incomplete,
+        buys: buys.iter().map(|s| mk(s, true)).collect(),
+        sells: sells.iter().map(|s| mk(s, false)).collect(),
+    })
+}
+
+fn date_list(days: &[String]) -> String {
+    days.iter()
+        .map(|d| format!("DATE '{d}'"))
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+fn names_map(src: &mut dyn Source) -> Result<std::collections::BTreeMap<String, String>, String> {
+    let mut names = std::collections::BTreeMap::new();
+    for r in src
+        .query("SELECT broker_code, coalesce(broker_name,'') FROM local_broker_names")
+        .map_err(err)?
+    {
+        names.insert(rows::text(&r[0]).map_err(err)?, r[1].clone().unwrap_or_default());
+    }
+    Ok(names)
+}
+
+fn stalker_page(
+    src: &mut dyn Source,
+    broker: Option<&str>,
+    window: usize,
+    foreign_only: bool,
+) -> Result<pages::StalkerPage, String> {
+    let names = names_map(src)?;
+    // every broker code with a flag for "no trades for more than 30 days before the newest day" (loose index scan, as production)
+    let mut options = Vec::new();
+    let mut codes = Vec::new();
+    for r in src
+        .query(&format!(
+            "WITH RECURSIVE c AS (SELECT min(broker_code) AS code FROM broker_flows_full UNION ALL \
+SELECT (SELECT min(broker_code) FROM broker_flows_full WHERE broker_code > c.code) FROM c WHERE c.code IS NOT NULL) \
+SELECT c.code, (SELECT max(session_date) FROM broker_flows_full) - (SELECT max(f.session_date) FROM broker_flows_full f WHERE f.broker_code = c.code) > {}, \
+(SELECT max(f.session_date)::text FROM broker_flows_full f WHERE f.broker_code = c.code) FROM c WHERE c.code IS NOT NULL ORDER BY c.code",
+            stalker::INACTIVE_DAYS
+        ))
+        .map_err(err)?
+    {
+        let code = rows::text(&r[0]).map_err(err)?;
+        let inactive = r[1].as_deref() == Some("t");
+        let foreign = inventory::is_foreign(&code);
+        let name = names.get(&code).cloned().unwrap_or_default();
+        let mut label = if name.is_empty() { code.clone() } else { format!("{code} · {name}") };
+        if inactive {
+            label.push_str(&format!(" (no trades since {})", r[2].clone().unwrap_or_default()));
+        }
+        codes.push(code.clone());
+        if !foreign_only || foreign {
+            options.push((code, label));
+        }
+    }
+    let broker = broker
+        .filter(|b| stalker::valid_broker(b) && codes.iter().any(|c| c == b))
+        .map(str::to_string);
+    let mut page = pages::StalkerPage {
+        broker: broker.clone(),
+        window,
+        foreign_only,
+        options,
+        days: Vec::new(),
+        missing: Vec::new(),
+        n_pairs: 0,
+        n_complete: 0,
+        buys: Vec::new(),
+        sells: Vec::new(),
+        n_buys: 0,
+        n_sells: 0,
+        total_net: None,
+    };
+    let Some(broker) = broker else { return Ok(page) };
+    let mut days = Vec::new();
+    for r in src
+        .query(&format!(
+            "WITH RECURSIVE d AS (SELECT max(session_date) AS s FROM broker_flows_full UNION ALL \
+SELECT (SELECT max(session_date) FROM broker_flows_full WHERE session_date < d.s) FROM d WHERE d.s IS NOT NULL) \
+SELECT s::text FROM d WHERE s IS NOT NULL LIMIT {window}"
+        ))
+        .map_err(err)?
+    {
+        days.push(rows::text(&r[0]).map_err(err)?);
+    }
+    days.sort();
+    if days.is_empty() {
+        return Ok(page);
+    }
+    let list = date_list(&days);
+    let in_span: std::collections::BTreeSet<String> = src
+        .query(&format!(
+            "SELECT session_date::text FROM trading_calendar WHERE session_date BETWEEN DATE '{}' AND DATE '{}'",
+            days[0],
+            days[days.len() - 1]
+        ))
+        .map_err(err)?
+        .iter()
+        .filter_map(|r| r[0].clone())
+        .collect();
+    page.missing = in_span.into_iter().filter(|d| !days.contains(d)).collect();
+    let r = src
+        .query(&format!(
+            "SELECT count(*), count(*) FILTER (WHERE sb > 0 AND abs(sb - ss) <= 0.01 * sb) FROM \
+(SELECT sum(buy_val) AS sb, sum(sell_val) AS ss FROM broker_flows_full WHERE session_date IN ({list}) GROUP BY session_date, ticker) t"
+        ))
+        .map_err(err)?;
+    page.n_pairs = r[0][0].as_deref().unwrap_or("0").parse().unwrap_or(0);
+    page.n_complete = r[0][1].as_deref().unwrap_or("0").parse().unwrap_or(0);
+    page.days = days;
+    if stalker::covered(page.n_pairs, page.n_complete) {
+        let mut totals: Vec<stalker::Totals> = Vec::new();
+        for r in src
+            .query(&format!(
+                "WITH ok AS (SELECT session_date, ticker FROM broker_flows_full WHERE session_date IN ({list}) GROUP BY session_date, ticker \
+HAVING sum(buy_val) > 0 AND abs(sum(buy_val) - sum(sell_val)) <= 0.01 * sum(buy_val)) \
+SELECT f.ticker, sum(f.buy_val)::float8, sum(f.sell_val)::float8, sum(f.buy_vol)::float8, sum(f.sell_vol)::float8, \
+count(*) FILTER (WHERE f.buy_val > f.sell_val), count(*) FROM broker_flows_full f JOIN ok USING (session_date, ticker) \
+WHERE f.broker_code = '{broker}' AND f.session_date IN ({list}) GROUP BY f.ticker"
+            ))
+            .map_err(err)?
+        {
+            let f = |i: usize| rows::f64_opt(&r[i]).map(|v| v.unwrap_or(0.0)).map_err(err);
+            totals.push((rows::text(&r[0]).map_err(err)?, f(1)?, f(2)?, f(3)?, f(4)?, f(5)? as usize, f(6)? as usize));
+        }
+        let shaped = stalker::shape(&totals);
+        page.total_net = (!shaped.is_empty()).then(|| shaped.iter().map(|r| r.net).sum());
+        let (b, sl, nb, ns) = stalker::split(&shaped);
+        page.buys = b.into_iter().cloned().collect();
+        page.sells = sl.into_iter().cloned().collect();
+        page.n_buys = nb;
+        page.n_sells = ns;
+    }
+    Ok(page)
+}
+
+fn inventory_page(
+    src: &mut dyn Source,
+    ticker: Option<&str>,
+    range: Option<&str>,
+    unit: Option<&str>,
+    investor: Option<&str>,
+) -> Result<pages::InventoryPage, String> {
+    let ticker = ticker
+        .filter(|t| inventory::valid_stock(t))
+        .unwrap_or(inventory::DEFAULT_TICKER)
+        .to_string();
+    let range = inventory::valid_range(range);
+    let n = inventory::RANGES.iter().find(|r| r.0 == range).and_then(|r| r.1);
+    let lots = unit == Some("lot");
+    let investor = match investor {
+        Some("domestic") => "domestic",
+        Some("foreign") => "foreign",
+        _ => "all",
+    };
+    let mut page = pages::InventoryPage {
+        ticker: ticker.clone(),
+        range: range.into(),
+        lots,
+        investor: investor.into(),
+        n_all: 0,
+        n_period: 0,
+        days: Vec::new(),
+        lines: Vec::new(),
+    };
+    // the stock's traded sessions: sessions with volume since its first broker row, plus every day that has broker rows
+    let mut period: Vec<String> = src
+        .query(&format!(
+            "WITH first AS (SELECT min(session_date) AS f FROM broker_flows_full WHERE ticker = '{ticker}'), \
+d AS (SELECT p.session_date FROM price_bars p, first WHERE p.ticker = '{ticker}' AND p.session_date >= first.f AND p.volume > 0 \
+UNION SELECT DISTINCT session_date FROM broker_flows_full WHERE ticker = '{ticker}') \
+SELECT session_date::text FROM d ORDER BY session_date DESC LIMIT {}",
+            n.map_or("ALL".to_string(), |n| n.to_string())
+        ))
+        .map_err(err)?
+        .iter()
+        .filter_map(|r| r[0].clone())
+        .collect();
+    period.sort();
+    if range == "YTD" {
+        if let Some(last) = period.last().cloned() {
+            let from = format!("{}-01-01", &last[..4]);
+            period.retain(|d| *d >= from);
+        }
+    }
+    page.n_period = period.len();
+    if period.is_empty() {
+        return Ok(page);
+    }
+    let got = src
+        .query(&format!(
+            "SELECT session_date::text, (sum(buy_val) > 0 AND abs(sum(buy_val) - sum(sell_val)) <= 0.01 * sum(buy_val))::text FROM broker_flows_full \
+WHERE ticker = '{ticker}' AND session_date IN ({}) GROUP BY session_date ORDER BY session_date",
+            date_list(&period)
+        ))
+        .map_err(err)?;
+    page.n_all = got.len();
+    let mut days: Vec<String> = got
+        .iter()
+        .filter(|r| r[1].as_deref() == Some("true"))
+        .filter_map(|r| r[0].clone())
+        .collect();
+    if !inventory::keep_days(days.len(), got.len()) {
+        days.clear();
+    }
+    if days.is_empty() {
+        return Ok(page);
+    }
+    let mut day_rows: Vec<inventory::DayRow> = Vec::new();
+    for r in src
+        .query(&format!(
+            "SELECT session_date::text, broker_code, buy_val::float8, sell_val::float8, buy_vol::float8, sell_vol::float8 FROM broker_flows_full WHERE ticker = '{ticker}' AND session_date IN ({})",
+            date_list(&days)
+        ))
+        .map_err(err)?
+    {
+        let d = rows::text(&r[0]).map_err(err)?;
+        if let Some(i) = days.iter().position(|x| *x == d) {
+            let f = |k: usize| rows::f64_opt(&r[k]).map(|v| v.unwrap_or(0.0)).map_err(err);
+            day_rows.push((i, rows::text(&r[1]).map_err(err)?, f(2)?, f(3)?, f(4)?, f(5)?));
+        }
+    }
+    let names = names_map(src)?;
+    let series = inventory::running(days.len(), &day_rows, lots, investor);
+    let (buyers, sellers) = inventory::pick(&series);
+    for (code, buyer) in buyers
+        .iter()
+        .map(|c| (c, true))
+        .chain(sellers.iter().map(|c| (c, false)))
+    {
+        let sr = &series[code];
+        let on_side = if buyer { sr.days_up } else { sr.days_down };
+        page.lines.push(pages::InvLine {
+            code: code.clone(),
+            name: names.get(code).cloned().unwrap_or_default(),
+            buyer,
+            foreign: sr.foreign,
+            steady: inventory::steady(on_side, sr.days, days.len()),
+            last: *sr.vals.last().unwrap_or(&0.0),
+            on_side,
+            days: sr.days,
+            extreme: if buyer { sr.peak } else { sr.trough },
+            vals: sr.vals.clone(),
+        });
+    }
+    page.days = days;
+    Ok(page)
+}
+
+fn brokers_view(src: &mut dyn Source, ctx: &Ctx, date: Option<&str>, query: &str) -> Result<String, String> {
+    let q = |k: &str| query_param(query, k);
+    let tab = pages::broker_tab(q("tab").as_deref());
+    let body = match tab {
+        "stalker" => {
+            let broker = q("broker").unwrap_or_default();
+            let window = stalker::valid_window(q("window").as_deref());
+            pages::stalker_body(&stalker_page(
+                src,
+                Some(broker.as_str()).filter(|b| !b.is_empty()),
+                window,
+                q("foreign").as_deref() == Some("1"),
+            )?)
+        }
+        "inventory" => pages::inventory_body(&inventory_page(
+            src,
+            q("ticker").as_deref(),
+            q("range").as_deref(),
+            q("unit").as_deref(),
+            q("investor").as_deref(),
+        )?),
+        _ => pages::dominant_body(&dominant_page(src, date, q("min").as_deref())?),
+    };
+    Ok(pages::brokers_shell(ctx, tab, &body))
 }
 
 fn system(src: &mut dyn Source, ctx: &Ctx) -> Result<String, String> {
@@ -381,14 +642,7 @@ pub fn route(src: &mut dyn Source, url: &str) -> (u16, String) {
     let res = match path {
         "/" => home(src, &ctx_for("today"), date).map(Some),
         "/setups" => setups(src, &ctx_for("setups"), date, query_param(query, "arm").as_deref()).map(Some),
-        "/brokers" => brokers(
-            src,
-            &ctx_for("brokers"),
-            date,
-            query_param(query, "min").as_deref(),
-            tab.as_deref(),
-        )
-        .map(Some),
+        "/brokers" => brokers_view(src, &ctx_for("brokers"), date, query).map(Some),
         "/system" => system(src, &ctx_for("system")).map(Some),
         "/eval" => eval(src, &ctx_for("eval"), tab.as_deref()).map(Some),
         p if p.starts_with("/stock/") => {

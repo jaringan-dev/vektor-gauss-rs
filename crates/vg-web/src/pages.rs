@@ -395,16 +395,38 @@ fn dom_table(rows: &[DomRow], date: &str) -> String {
     )
 }
 
-pub fn brokers(ctx: &Ctx, b: &Brokers, tab: Option<&str>) -> String {
-    let items = [("dominant", "One broker over half")];
-    let (t, _) = tabs(
-        "/brokers",
-        &format!("date={}&min={}", b.session, b.min_value),
-        &items,
-        tab,
-    );
-    let mut s = t;
-    let mut form = String::from("<form method=\"get\" action=\"/brokers\"><select name=\"date\">");
+pub const BROKER_TABS: [(&str, &str); 3] = [
+    ("dominant", "One broker over half"),
+    ("stalker", "Broker stalker"),
+    ("inventory", "Broker inventory"),
+];
+
+/// The tab to show: an unknown value falls back to the first.
+pub fn broker_tab(raw: Option<&str>) -> &'static str {
+    BROKER_TABS
+        .iter()
+        .map(|t| t.0)
+        .find(|k| Some(*k) == raw)
+        .unwrap_or(BROKER_TABS[0].0)
+}
+
+pub fn brokers_shell(ctx: &Ctx, tab: &str, body: &str) -> String {
+    let (t, _) = tabs("/brokers", "", &BROKER_TABS, Some(tab));
+    ui::page(
+        ctx,
+        "Brokers",
+        "What did the brokers do: over half of a stock, one house, one stock over time?",
+        &format!("{t}{body}"),
+    )
+}
+
+pub fn brokers(ctx: &Ctx, b: &Brokers) -> String {
+    brokers_shell(ctx, "dominant", &dominant_body(b))
+}
+
+pub fn dominant_body(b: &Brokers) -> String {
+    let mut s = String::new();
+    let mut form = String::from("<form method=\"get\" action=\"/brokers\"><input type=\"hidden\" name=\"tab\" value=\"dominant\"><select name=\"date\">");
     for d in &b.days {
         form.push_str(&format!(
             "<option value=\"{0}\"{1}>{0}</option>",
@@ -439,12 +461,244 @@ pub fn brokers(ctx: &Ctx, b: &Brokers, tab: Option<&str>) -> String {
         "<p>A broker code is many clients, not one party. Thinly traded stocks put more than half of a side with one broker easily, so the list starts at Rp1B of day value. \
 This describes what happened; whether it precedes a price move is <b>Not tested</b>. The note for crossing days (negotiated-market trades) from production is not shown in the local build.</p>",
     ));
-    ui::page(
-        ctx,
-        "Brokers",
-        "On which stocks did one broker buy or sell more than half of the day's value?",
-        &s,
+    s
+}
+
+pub struct StalkerPage {
+    pub broker: Option<String>,
+    pub window: usize,
+    pub foreign_only: bool,
+    /// (code, label) of the brokers offered.
+    pub options: Vec<(String, String)>,
+    pub days: Vec<String>,
+    pub missing: Vec<String>,
+    pub n_pairs: usize,
+    pub n_complete: usize,
+    pub buys: Vec<crate::stalker::Row>,
+    pub sells: Vec<crate::stalker::Row>,
+    pub n_buys: usize,
+    pub n_sells: usize,
+    pub total_net: Option<f64>,
+}
+
+fn stalk_table(rows: &[crate::stalker::Row]) -> String {
+    let body: Vec<Vec<Cell>> = rows
+        .iter()
+        .map(|r| {
+            vec![
+                Cell::link(&format!("/stock/{}?tab=flow", r.ticker), &r.ticker),
+                Cell::num(Some(r.net / 1e9), 2),
+                Cell::num(Some(r.buy / 1e9), 2),
+                Cell::num(Some(r.sell / 1e9), 2),
+                Cell::num(r.avg_buy, 0),
+                Cell::num(r.avg_sell, 0),
+                Cell::text(&format!("{}/{}", r.side_days, r.days)),
+                Cell::text(if r.steady() { "steady" } else { "" }),
+            ]
+        })
+        .collect();
+    table(
+        &[
+            "Stock",
+            "Net (Rp bn)",
+            "Bought",
+            "Sold",
+            "Avg buy",
+            "Avg sell",
+            "Days on its side",
+            "",
+        ],
+        &body,
     )
+}
+
+pub fn stalker_body(p: &StalkerPage) -> String {
+    let mut f = String::from("<form method=\"get\" action=\"/brokers\"><input type=\"hidden\" name=\"tab\" value=\"stalker\"><select name=\"broker\"><option value=\"\">Pick a broker</option>");
+    for (code, label) in &p.options {
+        f.push_str(&format!(
+            "<option value=\"{0}\"{2}>{1}</option>",
+            esc(code),
+            esc(label),
+            if p.broker.as_deref() == Some(code.as_str()) {
+                " selected"
+            } else {
+                ""
+            }
+        ));
+    }
+    f.push_str("</select> <select name=\"window\">");
+    for (n, label) in crate::stalker::WINDOWS {
+        f.push_str(&format!(
+            "<option value=\"{n}\"{}>{}</option>",
+            if n == p.window { " selected" } else { "" },
+            esc(label)
+        ));
+    }
+    f.push_str(&format!("</select> <label><input type=\"checkbox\" name=\"foreign\" value=\"1\"{}> foreign houses only</label> <button type=\"submit\">Show</button></form>", if p.foreign_only { " checked" } else { "" }));
+    let mut s = f;
+    let Some(code) = &p.broker else {
+        s.push_str(
+            "<p class=\"mute\">Pick a broker and a window to see the stocks it bought and sold the most, net.</p>",
+        );
+        return s;
+    };
+    if p.days.is_empty() {
+        s.push_str("<p class=\"mute\">No broker table in this database.</p>");
+        return s;
+    }
+    s.push_str(&format!(
+        "<p class=\"mute\">{} to {} ({} sessions with broker data; {} stock-days, {} complete).</p>",
+        esc(p.days.first().map_or("", |d| d.as_str())),
+        esc(p.days.last().map_or("", |d| d.as_str())),
+        p.days.len(),
+        p.n_pairs,
+        p.n_complete
+    ));
+    if !p.missing.is_empty() {
+        s.push_str(&format!(
+            "<p class=\"mute\">Sessions in the span with no broker table at all: {}.</p>",
+            esc(&p.missing.join(", "))
+        ));
+    }
+    if !crate::stalker::covered(p.n_pairs, p.n_complete) {
+        s.push_str("<p><b>Not shown:</b> fewer than half of the window's stock-days have a complete broker table, so a few stocks would pass for the market.</p>");
+        return s;
+    }
+    s.push_str(&format!(
+        "<p>Broker <b>{}</b>: {} net-bought stocks, {} net-sold; total net {} Rp bn.</p>",
+        esc(code),
+        p.n_buys,
+        p.n_sells,
+        p.total_net.map_or("-".into(), |v| format!("{:.2}", v / 1e9))
+    ));
+    s.push_str(&format!(
+        "<h2>Bought the most (top {})</h2>{}",
+        p.buys.len(),
+        stalk_table(&p.buys)
+    ));
+    s.push_str(&format!(
+        "<h2>Sold the most (top {})</h2>{}",
+        p.sells.len(),
+        stalk_table(&p.sells)
+    ));
+    s.push_str(&details("How to read", "<p>Net = bought minus sold over complete stock-days of the window. A broker code is many clients, not one party. It shows what one house did, not why, and not what happens next: <b>Not tested</b>.</p>"));
+    s
+}
+
+pub struct InvLine {
+    pub code: String,
+    pub name: String,
+    pub buyer: bool,
+    pub foreign: bool,
+    pub steady: bool,
+    pub last: f64,
+    pub on_side: usize,
+    pub days: usize,
+    pub extreme: f64,
+    pub vals: Vec<f64>,
+}
+
+pub struct InventoryPage {
+    pub ticker: String,
+    pub range: String,
+    pub lots: bool,
+    pub investor: String,
+    pub n_all: usize,
+    pub n_period: usize,
+    pub days: Vec<String>,
+    pub lines: Vec<InvLine>,
+}
+
+pub fn inventory_body(p: &InventoryPage) -> String {
+    let mut f = format!(
+        "<form method=\"get\" action=\"/brokers\"><input type=\"hidden\" name=\"tab\" value=\"inventory\"><input name=\"ticker\" value=\"{}\" maxlength=\"4\" size=\"6\"> <select name=\"range\">",
+        esc(&p.ticker)
+    );
+    for (k, _) in crate::inventory::RANGES {
+        f.push_str(&format!(
+            "<option{}>{k}</option>",
+            if k == p.range { " selected" } else { "" }
+        ));
+    }
+    f.push_str(&format!(
+        "</select> <select name=\"unit\"><option value=\"value\"{}>Value</option><option value=\"lot\"{}>Lot</option></select> <select name=\"investor\">",
+        if p.lots { "" } else { " selected" },
+        if p.lots { " selected" } else { "" }
+    ));
+    for (k, l) in [
+        ("all", "All"),
+        ("domestic", "Domestic brokers"),
+        ("foreign", "Foreign brokers"),
+    ] {
+        f.push_str(&format!(
+            "<option value=\"{k}\"{}>{l}</option>",
+            if k == p.investor { " selected" } else { "" }
+        ));
+    }
+    f.push_str("</select> <button type=\"submit\">Show</button></form>");
+    let mut s = f;
+    if p.days.is_empty() {
+        s.push_str(&format!(
+            "<p class=\"mute\">{}: {}</p>",
+            esc(&p.ticker),
+            if p.n_all > 0 {
+                "fewer than 80% of the days with broker rows have a complete table, so nothing is shown."
+            } else {
+                "no broker data for this stock in this database."
+            }
+        ));
+        return s;
+    }
+    s.push_str(&format!(
+        "<p class=\"mute\">{}: {} complete sessions, {} to {} ({} traded sessions in the period; {} without a complete table are not on the chart).</p>",
+        esc(&p.ticker),
+        p.days.len(),
+        esc(&p.days[0]),
+        esc(p.days.last().map_or("", |d| d.as_str())),
+        p.n_period,
+        p.n_period.saturating_sub(p.days.len())
+    ));
+    let lines: Vec<(Vec<f64>, bool)> = p.lines.iter().map(|l| (l.vals.clone(), !l.buyer)).collect();
+    s.push_str(&ui::lines_chart(&lines));
+    let div = if p.lots { 1.0 } else { 1e9 };
+    let rows: Vec<Vec<Cell>> = p
+        .lines
+        .iter()
+        .enumerate()
+        .map(|(i, l)| {
+            vec![
+                Cell::raw(format!(
+                    "<span style=\"color:{}\">&#9632;</span> {}",
+                    ui::LINE_COLORS[i % ui::LINE_COLORS.len()],
+                    esc(&format!("{} {}", l.code, l.name))
+                )),
+                Cell::text(if l.buyer { "Net buyer" } else { "Net seller" }),
+                Cell::text(if l.foreign { "Foreign" } else { "Domestic" }),
+                Cell::num(Some(l.last / div), if p.lots { 0 } else { 2 }),
+                Cell::text(&format!("{}/{}", l.on_side, l.days)),
+                Cell::num(Some(l.extreme / div), if p.lots { 0 } else { 2 }),
+                Cell::text(if l.steady { "steady" } else { "" }),
+            ]
+        })
+        .collect();
+    s.push_str(&table(
+        &[
+            "Broker",
+            "Side",
+            "House",
+            if p.lots { "Net (lots)" } else { "Net (Rp bn)" },
+            "Days on its side",
+            "Furthest (peak or trough)",
+            "",
+        ],
+        &rows,
+    ));
+    s.push_str(&details(
+        "How to read",
+        "<p>The running net of the five biggest net buyers (solid lines) and five biggest net sellers (dashed) from zero on the first day. It is what each house added or gave up while we watched, not its holding. \
+Steady: on its side on at least 70% of the sessions it traded and present on at least 60% of the sessions shown. Descriptive only: <b>Not tested</b>.</p>",
+    ));
+    s
 }
 
 pub fn system(ctx: &Ctx, h: &System) -> String {
@@ -601,9 +855,7 @@ mod tests {
             }],
             sells: vec![],
         };
-        for tab in [None, Some(EVIL)] {
-            assert!(!brokers(&ctx(), &br, tab).contains("<img"));
-        }
+        assert!(!brokers(&ctx(), &br).contains("<img"));
         let h = System {
             latest_session: EVIL.into(),
             counts: vec![(EVIL.into(), EVIL.into())],

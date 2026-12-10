@@ -32,11 +32,14 @@ Per 2026-12-10, Vektor Gauss v2 (Rust) berada di **tahap 4 (perekam harian)**, k
 
 ## Menunggu pemilik
 
-1. **Setujui atau ubah [FORWARD-QUESTIONS-1](registry/FORWARD-QUESTIONS-1.md)** (pertanyaan sekunder A dibanding semesta likuid, aturan tidak mengintip, aturan pengamatan ulang). Cara menyetujui: ganti baris `Disetujui pemilik: (menunggu persetujuan)` dengan tanggal. Selama belum, `vg-record eval` pada baris forward menolak berjalan (perekaman tidak terganggu).
-2. Pemeriksaan pagi otomatis (peringatan bila hari terlewat)? Sekarang manual. Bentuk peringatan perlu dipilih (email, atau berkas penanda).
-3. Aturan `is_confirmed` (jendela flow 5 hari): hanya pemilik yang menetapkan.
-4. Syarat 300 sinyal untuk uji forward: pada laju B sekitar 0,33 sampai 0,42 per hari itu butuh sekitar 2,9 sampai 3,7 tahun (estimasi). Terima, turunkan, atau ubah.
-5. Konfirmasi: pengambilan IDX tetap Python (Rust diblok Cloudflare, tahap 0b) dan produksi Python terus berjalan sebagai sumber data.
+Urut menurut mendesaknya:
+
+1. **Setujui atau ubah [FORWARD-QUESTIONS-1](registry/FORWARD-QUESTIONS-1.md)** (pertanyaan sekunder A dibanding semesta likuid, aturan tidak mengintip, aturan pengamatan ulang). Cara menyetujui: ganti baris `Disetujui pemilik: (menunggu persetujuan)` dengan tanggal. Sebaiknya sebelum ada hasil pertama yang bisa dilihat; tanpa itu `vg-record eval` menolak jalan.
+2. **Konfirmasi: pengambilan IDX tetap Python** (Rust diblok Cloudflare, tahap 0b) dan produksi Python terus berjalan sebagai sumber data. Perekam v2 bergantung pada ini. Terkait: keputusan kuota feed arjum (paket berakhir sekitar 2026-12-17).
+3. **Pilih akses `vg-web` di VPS** ([D-022](DECISIONS.md#d-022-akses-ke-vg-web-di-vps-usulan-menunggu-keputusan-pemilik), usulan A: terowongan ssh). Tanpa keputusan, `vg-web` tetap lokal.
+4. Pemeriksaan pagi otomatis (peringatan bila hari terlewat)? Sekarang manual (satu pengingat sesi untuk 2026-12-11). Bentuk peringatan perlu dipilih (email, atau berkas penanda).
+5. Syarat 300 sinyal untuk uji forward: pada laju B sekitar 0,33 sampai 0,42 per hari itu butuh sekitar 2,9 sampai 3,7 tahun (estimasi). Terima, turunkan, atau ubah.
+6. Aturan `is_confirmed` (jendela flow 5 hari): hanya pemilik yang menetapkan; tidak menghalangi apa pun sekarang.
 
 ## Tenggat
 

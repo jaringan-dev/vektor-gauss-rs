@@ -185,3 +185,21 @@ Keputusan D-021 (2026-12-10, pemilik meminta proyek bisa jalan lokal sebelum mig
 - Batas: UI Python punya 39 route; v0 hanya `/`, `/stock/{ticker}`, `/eval`, `/health`. Kesamaan dengan Python hanya untuk angka flow yang sudah paritas. Ekspor hanya memuat kolom yang dibutuhkan perekam (belum ada nama emiten, sektor, laporan).
 - Bukti: `local/README.md`, `crates/vg-web/`; paritas lokal dengan VPS: md5 seluruh 834 baris sesi 2026-12-09 identik.
 - Status: berlaku.
+
+## D-022 Akses ke `vg-web` di VPS: USULAN, menunggu keputusan pemilik
+
+Status: **usulan, belum diputuskan.** Tidak ada yang dipasang. Fakta VPS (dibaca 2026-12-10): Caddy menghadap internet di port 80 dan 443 untuk `vektorgauss.biz.id` dan meneruskan semuanya ke dashboard Python di `127.0.0.1:8787`; dashboard Python punya `auth.py` (login sesi bertanda tangan, Basic auth, pembatas percobaan gagal) dan sedang dalam mode `soft` (situs publik terbuka, halaman privat butuh login). Port 8088 bebas dan Postgres hanya di `127.0.0.1`.
+
+Pilihan:
+- **A. Terowongan ssh saja (usulan awal).** `vg-web` jalan di VPS pada `127.0.0.1:8088` sebagai layanan systemd terpisah; pemilik membukanya dengan `ssh -L 8088:127.0.0.1:8088`. Tanpa kode autentikasi baru, tanpa permukaan serangan baru, tidak mengubah Caddy. Kurang: tidak bisa dibuka dari ponsel tanpa ssh.
+- **B. Di belakang Caddy dengan `basic_auth` di subdomain atau path terpisah.** HTTPS sudah otomatis; kata sandi di-hash bcrypt di Caddyfile; `fail2ban` sudah ada. Perlu mengubah `/etc/caddy/Caddyfile` (di luar lingkup `vg_v2`) dan pembatas percobaan gagal di Caddy tidak ada bawaan.
+- **C. Autentikasi di dalam `vg-web` (port dari `auth.py`).** Paling lengkap (sesi, pembatas global) dan paling mahal; baru perlu bila ada lebih dari satu pengguna.
+
+Syarat sebelum `vg-web` boleh jalan di VPS, apa pun pilihannya:
+1. Query daftar broker memakai `broker_levels.broker_name` bila tabel lokal `local_broker_names` tidak ada (sekarang `/stock` bergantung pada tabel lokal itu).
+2. Spanduk "LOCAL SANDBOX" diganti keterangan sumber sesuai database (di VPS baris `forward` memang bukti).
+3. Biner musl, unit systemd dengan `User=ubuntu`, `Nice=10`, hanya `vg_rec_ro` (baca-saja), tanpa hak tulis; keluaran log tidak memuat URL database.
+4. Pemeriksaan: `ss -ltn` menunjukkan hanya `127.0.0.1:8088`; `/eval` tetap tanpa angka return.
+
+- Rekomendasi: A sekarang, B bila pemilik ingin akses ponsel, C hanya bila perlu banyak pengguna.
+- Status: usulan.

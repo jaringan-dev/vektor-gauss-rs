@@ -197,3 +197,11 @@ Atas persetujuan pemilik dipasang `/etc/systemd/system/vg-record.service` dan `v
 **Belum:** Screener, Market, Brokers (butuh ekspor data tambahan), keadaan trigger di `/setups`, tab Kepemilikan dan Musiman di `/stock`.
 
 **Persetujuan:** pemilik menyetujui D-023 (peta 8 halaman) pada 2026-12-10 setelah melihat halaman di localhost. D-022 (akses VPS) tetap usulan.
+
+## 2026-12-10: Data arus broker harian dan halaman Brokers (tab dominasi)
+
+**Data:** ekspor baca-saja `broker_flows_full` dari VPS (`sql/flows_export.sql`, transaksi `READ ONLY`, role `vg_ro`, 5 menit 16 detik, 99,7 MB terkompresi, 7.391.597 baris, 2023-01-02 sampai 2026-12-09). Dimuat ke `vg_rs_local` (`local/vg load-flows`, 2 menit 7 detik, 857 MB di Postgres lokal); jumlah baris sama dengan berkas; `sync` kini ikut membawa arus broker. Tabel lokal tanpa `fetched_at` dan `raw_sha`.
+
+**Halaman `/brokers` (tab "One broker over half"):** aturan sama dengan `dominant.py` produksi: hanya tabel lengkap (jumlah beli dan jual beda paling banyak 1%), nilai hari = jumlah beli semua broker, porsi harus di atas 50%, seri jatuh ke kode broker yang lebih besar, pilihan nilai minimum dibatasi daftar putih. **Paritas dengan Python:** fungsi `shape` produksi disalin apa adanya dan dijalankan pada data lokal; daftar saham, broker, dan persentase di halaman Rust sama persis pada 6 hari uji (2026-12-09 dengan minimum Rp1M dan 0, 11-27, 11-16, 11-20 dengan Rp5M, 12-03). Hasil 2025-03-14 berbeda hanya karena pemilih tanggal terbatas 20 sesi terbaru dan jatuh ke sesi terbaru, sama seperti produksi. Tidak ada stock-day tidak lengkap di data nyata, jadi cabang itu hanya teruji lewat tes unit.
+
+**Belum:** penanda "crossing day" (butuh `nonreg_value` di `price_bars`), tab per broker (stalker), tab Retail flow dan Inventory.

@@ -41,7 +41,7 @@ pub const NAV: [NavItem; 7] = [
         key: "brokers",
         label: "Brokers",
         href: "/brokers",
-        ready: false,
+        ready: true,
     },
     NavItem {
         key: "eval",
@@ -78,7 +78,7 @@ a{color:var(--accent);text-decoration:none}a:hover{text-decoration:underline}\
 .side .off small{font-size:10px;border:1px solid var(--line);border-radius:4px;padding:0 4px;margin-left:4px}\
 .side button{margin:14px 8px 0;background:none;border:1px solid var(--line);color:var(--mute);border-radius:6px;padding:3px 8px;cursor:pointer}\
 main{padding:16px 22px;max-width:1100px;min-width:0}h1{font-size:22px;margin:0}.lede{color:var(--mute);margin:2px 0 14px}\
-h2{font-size:15px;margin:22px 0 8px}form.find{margin:0 0 14px}form.find input{background:var(--panel);border:1px solid var(--line);color:var(--text);border-radius:6px;padding:6px 10px;width:220px}\
+h2{font-size:15px;margin:22px 0 8px}form.find{margin:0 0 14px}form.find input{width:220px}input,select,button{background:var(--panel);border:1px solid var(--line);color:var(--text);border-radius:6px;padding:5px 10px}\
 .tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin:8px 0}\
 .tile{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:10px 12px}.tile b{display:block;font-size:20px}.tile span{color:var(--mute);font-size:12px}\
 table{border-collapse:collapse;width:100%;background:var(--panel);border:1px solid var(--line);border-radius:var(--r);overflow:hidden}\
@@ -330,7 +330,7 @@ mod tests {
     #[test]
     fn eight_pages_minus_stock_are_in_the_nav() {
         assert_eq!(NAV.len(), 7);
-        assert!(NAV.iter().filter(|n| n.ready).count() >= 4);
+        assert!(NAV.iter().filter(|n| n.ready).count() >= 5);
         assert!(page(&ctx(), "t", "l", "").contains("LOCAL SANDBOX"));
     }
 

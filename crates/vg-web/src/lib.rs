@@ -2,6 +2,7 @@
 //! Every dynamic value goes through `esc`. The server (`main.rs`) binds loopback only and has no authentication: it must not be exposed before one exists.
 
 pub mod app;
+pub mod brokers;
 pub mod pages;
 pub mod ui;
 

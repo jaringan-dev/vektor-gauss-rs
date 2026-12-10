@@ -10,6 +10,7 @@ local/vg web [PORT]     # http://127.0.0.1:8088/ ; needs VG_RO_URL (role vg_rec_
 |---|---|
 | `/setups?date=&arm=a\|b\|c` | tickers of the arm with status, flow, trend, zone (D.3), 1R and 2R levels |
 | `/system` | rows of the latest session, recorder runs (`/health` redirects here) |
+| `/brokers?date=&min=` | stocks where one broker bought or sold over half of the day's value (same rules as production `dominant.py`, parity checked) |
 | `/go?q=TICKER` | search box target, redirects to `/stock/TICKER` |
 | `/` | latest session: counts of arms A, B, C and the B setups with zone and stop |
 | `/stock/{TICKER}?date=YYYY-MM-DD&tab=overview\|flow\|evidence` | flow state, bpi3/overlap3, trend, arms, D.3 zone, technical indicators, 20-session flow history with ACCUMULATING streak, top 10 buyers and sellers, last 20 closes |

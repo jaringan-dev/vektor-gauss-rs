@@ -67,6 +67,31 @@ pub struct Run {
     pub at: String,
 }
 
+/// One row of the dominance tables.
+pub struct DomRow {
+    pub ticker: String,
+    pub code: String,
+    pub name: String,
+    pub share: f64,
+    pub val: f64,
+    /// The same broker's share of the other side.
+    pub other: f64,
+    pub value: f64,
+    pub change_pct: Option<f64>,
+}
+
+pub struct Brokers {
+    pub session: String,
+    pub days: Vec<String>,
+    pub min_value: u64,
+    pub n_stocks: usize,
+    pub n_shown: usize,
+    pub n_below: usize,
+    pub incomplete: usize,
+    pub buys: Vec<DomRow>,
+    pub sells: Vec<DomRow>,
+}
+
 pub struct System {
     pub latest_session: String,
     pub counts: Vec<(String, String)>,
@@ -333,6 +358,95 @@ fn yn(v: Option<bool>) -> &'static str {
     }
 }
 
+fn dom_table(rows: &[DomRow], date: &str) -> String {
+    let body: Vec<Vec<Cell>> = rows
+        .iter()
+        .map(|r| {
+            vec![
+                Cell::link(&format!("/stock/{}?date={date}&tab=flow", r.ticker), &r.ticker),
+                Cell::text(&format!("{} {}", r.code, r.name)),
+                Cell::text(&format!("{:.0}%", r.share * 100.0)),
+                Cell::num(Some(r.val / 1e9), 2),
+                Cell::text(&format!(
+                    "{:.0}%{}",
+                    r.other * 100.0,
+                    if r.other > crate::brokers::DOMINANT_SHARE {
+                        " (both sides)"
+                    } else {
+                        ""
+                    }
+                )),
+                Cell::num(Some(r.value / 1e9), 2),
+                Cell::pct(r.change_pct),
+            ]
+        })
+        .collect();
+    table(
+        &[
+            "Stock",
+            "Broker",
+            "Share",
+            "Broker value (Rp bn)",
+            "Same broker, other side",
+            "Day value (Rp bn)",
+            "Change",
+        ],
+        &body,
+    )
+}
+
+pub fn brokers(ctx: &Ctx, b: &Brokers, tab: Option<&str>) -> String {
+    let items = [("dominant", "One broker over half")];
+    let (t, _) = tabs(
+        "/brokers",
+        &format!("date={}&min={}", b.session, b.min_value),
+        &items,
+        tab,
+    );
+    let mut s = t;
+    let mut form = String::from("<form method=\"get\" action=\"/brokers\"><select name=\"date\">");
+    for d in &b.days {
+        form.push_str(&format!(
+            "<option value=\"{0}\"{1}>{0}</option>",
+            esc(d),
+            if *d == b.session { " selected" } else { "" }
+        ));
+    }
+    form.push_str("</select> <select name=\"min\">");
+    for (v, label) in crate::brokers::MIN_VALUES {
+        form.push_str(&format!(
+            "<option value=\"{v}\"{}>{}</option>",
+            if v == b.min_value { " selected" } else { "" },
+            esc(label)
+        ));
+    }
+    form.push_str("</select> <button type=\"submit\">Show</button></form>");
+    s.push_str(&form);
+    s.push_str(&format!(
+        "<p class=\"mute\">Session {}: {} stocks with a complete broker table, {} at the chosen minimum value; {} below the minimum are hidden; {} stock-days left out because bought and sold totals differ by more than 1%.</p>",
+        esc(&b.session),
+        b.n_stocks,
+        b.n_shown,
+        b.n_below,
+        b.incomplete
+    ));
+    s.push_str("<h2>Bought more than 50% by one broker</h2>");
+    s.push_str(&dom_table(&b.buys, &b.session));
+    s.push_str("<h2>Sold more than 50% by one broker</h2>");
+    s.push_str(&dom_table(&b.sells, &b.session));
+    s.push_str(&details(
+        "How to read",
+        "<p>A broker code is many clients, not one party. Thinly traded stocks put more than half of a side with one broker easily, so the list starts at Rp1B of day value. \
+This describes what happened; whether it precedes a price move is <b>Not tested</b>. The note for crossing days (negotiated-market trades) from production is not shown in the local build.</p>",
+    ));
+    ui::page(
+        ctx,
+        "Brokers",
+        "On which stocks did one broker buy or sell more than half of the day's value?",
+        &s,
+    )
+}
+
 pub fn system(ctx: &Ctx, h: &System) -> String {
     let mut s = tiles(&[tile("Latest session", &h.latest_session, "in this database")]);
     let counts: Vec<Vec<Cell>> = h
@@ -466,6 +580,29 @@ mod tests {
         };
         for tab in [None, Some("flow"), Some("evidence"), Some(EVIL)] {
             assert!(!stock(&ctx(), &st, tab).contains("<img"), "{tab:?}");
+        }
+        let br = Brokers {
+            session: EVIL.into(),
+            days: vec![EVIL.into()],
+            min_value: 0,
+            n_stocks: 1,
+            n_shown: 1,
+            n_below: 0,
+            incomplete: 0,
+            buys: vec![DomRow {
+                ticker: EVIL.into(),
+                code: EVIL.into(),
+                name: EVIL.into(),
+                share: 0.6,
+                val: 1.0,
+                other: 0.7,
+                value: 2.0,
+                change_pct: Some(1.0),
+            }],
+            sells: vec![],
+        };
+        for tab in [None, Some(EVIL)] {
+            assert!(!brokers(&ctx(), &br, tab).contains("<img"));
         }
         let h = System {
             latest_session: EVIL.into(),

@@ -1,5 +1,6 @@
 //! Request handling: a URL in, (status, body) out, over any `vg_db::Source` (so it is testable without a database).
 
+use crate::brokers;
 use crate::pages::{self, Ladder, Run, SetupRow};
 use crate::ui::Ctx;
 use crate::{valid_date, valid_ticker};
@@ -208,6 +209,93 @@ fn stock(
     )))
 }
 
+fn brokers(
+    src: &mut dyn Source,
+    ctx: &Ctx,
+    date: Option<&str>,
+    min: Option<&str>,
+    tab: Option<&str>,
+) -> Result<String, String> {
+    let mut days = Vec::new();
+    for r in src
+        .query(
+            "WITH RECURSIVE d AS (SELECT max(session_date) AS s FROM broker_flows_full UNION ALL \
+SELECT (SELECT max(session_date) FROM broker_flows_full WHERE session_date < d.s) FROM d WHERE d.s IS NOT NULL) \
+SELECT s::text FROM d WHERE s IS NOT NULL LIMIT 20",
+        )
+        .map_err(err)?
+    {
+        days.push(rows::text(&r[0]).map_err(err)?);
+    }
+    let session = match date {
+        Some(d) if days.iter().any(|x| x == d) => d.to_string(),
+        _ => days.first().cloned().ok_or("no broker flows in this database")?,
+    };
+    let mut flow_rows: Vec<brokers::FlowRow> = Vec::new();
+    for r in src
+        .query(&format!("SELECT ticker, broker_code, buy_val::float8, sell_val::float8 FROM broker_flows_full WHERE session_date = DATE '{session}'"))
+        .map_err(err)?
+    {
+        flow_rows.push((rows::text(&r[0]).map_err(err)?, rows::text(&r[1]).map_err(err)?, rows::f64_opt(&r[2]).map_err(err)?.unwrap_or(0.0), rows::f64_opt(&r[3]).map_err(err)?.unwrap_or(0.0)));
+    }
+    let mut change = std::collections::BTreeMap::new();
+    for r in src
+        .query(&format!(
+            "SELECT ticker, close::float8, prev::float8 FROM price_bars WHERE session_date = DATE '{session}'"
+        ))
+        .map_err(err)?
+    {
+        if let (Some(c), Some(p)) = (rows::f64_opt(&r[1]).map_err(err)?, rows::f64_opt(&r[2]).map_err(err)?) {
+            if p > 0.0 {
+                change.insert(rows::text(&r[0]).map_err(err)?, (c / p - 1.0) * 100.0);
+            }
+        }
+    }
+    let mut names = std::collections::BTreeMap::new();
+    for r in src
+        .query("SELECT broker_code, coalesce(broker_name,'') FROM local_broker_names")
+        .map_err(err)?
+    {
+        names.insert(rows::text(&r[0]).map_err(err)?, r[1].clone().unwrap_or_default());
+    }
+    let min_value = brokers::valid_min_value(min);
+    let (stocks, incomplete) = brokers::shape(&flow_rows);
+    let (buys, sells) = brokers::dominant(&stocks, min_value as f64);
+    let n_shown = stocks.iter().filter(|s| s.value >= min_value as f64).count();
+    let mk = |s: &brokers::Stock, buy: bool| {
+        let (code, share, val, other) = if buy {
+            (&s.buyer, s.buy_share, s.buy_val, s.buyer_sell_share)
+        } else {
+            (&s.seller, s.sell_share, s.sell_val, s.seller_buy_share)
+        };
+        pages::DomRow {
+            ticker: s.ticker.clone(),
+            code: code.clone(),
+            name: names.get(code).cloned().unwrap_or_default(),
+            share,
+            val,
+            other,
+            value: s.value,
+            change_pct: change.get(&s.ticker).copied(),
+        }
+    };
+    Ok(pages::brokers(
+        ctx,
+        &pages::Brokers {
+            session,
+            days,
+            min_value,
+            n_stocks: stocks.len(),
+            n_shown,
+            n_below: stocks.len() - n_shown,
+            incomplete,
+            buys: buys.iter().map(|s| mk(s, true)).collect(),
+            sells: sells.iter().map(|s| mk(s, false)).collect(),
+        },
+        tab,
+    ))
+}
+
 fn system(src: &mut dyn Source, ctx: &Ctx) -> Result<String, String> {
     let latest = latest_session(src)?;
     let mut counts = Vec::new();
@@ -293,6 +381,14 @@ pub fn route(src: &mut dyn Source, url: &str) -> (u16, String) {
     let res = match path {
         "/" => home(src, &ctx_for("today"), date).map(Some),
         "/setups" => setups(src, &ctx_for("setups"), date, query_param(query, "arm").as_deref()).map(Some),
+        "/brokers" => brokers(
+            src,
+            &ctx_for("brokers"),
+            date,
+            query_param(query, "min").as_deref(),
+            tab.as_deref(),
+        )
+        .map(Some),
         "/system" => system(src, &ctx_for("system")).map(Some),
         "/eval" => eval(src, &ctx_for("eval"), tab.as_deref()).map(Some),
         p if p.starts_with("/stock/") => {

@@ -263,3 +263,9 @@ Keputusan pemilik: `/eval` tetap tanpa angka return. Track record, uji tepi, dan
 `/system?tab=coverage`: baris per hari bursa dan sumber (harga, indeks, tangga broker, sinyal) untuk 30/60/120/250 hari, dinilai normal/partial/gap dengan aturan `web/coverage.py` produksi; sel yang tidak normal menampilkan kode yang hilang dibanding hari normal terdekat. Paritas dengan Python pada database lokal: 1.840 sel di empat jendela, 0 beda; daftar kode hilang pada 12 sel yang diambil sebagai contoh sama.
 
 Pada 250 hari, hanya Signals yang bertanda (83 partial, 13 gap): dinilai terhadap median, sedangkan tangga broker dinilai terhadap jumlah saham likuid hari itu. Bukan cakupan EOD produksi; kuota feed, disk, dan status pengumpulan tidak ada di v2 lokal.
+
+## 2026-12-10: pemeriksaan perekam, tahap 4 selesai
+
+Dicek 23:20 WIB (baca-saja). Sesi 2026-12-10: `ok` pada percobaan pertama 20:00 WIB, 830 baris, semua `forward`, A 18, B 0, C 2. Sesi 2026-12-09: 834 baris, A 23, B 0, C 0, ditulis 2026-12-10 00:15. Daftar sesi tanpa catatan forward kosong. Pada 23:20, close, nilai, bpi3, dan overlap3 di tabel produksi masih sama dengan rekaman untuk 830 saham. Timer aktif tiap 15 menit.
+
+Pemeriksaan dilakukan malam ini, bukan pagi 2026-12-11 seperti rencana: rekaman sudah ada dan label `forward` ditetapkan database saat ditulis. Dengan itu syarat tahap 4 (sinyal dicatat pada harinya) terpenuhi.

@@ -25,7 +25,7 @@ Tabel ini memuat tahap 0 sampai 7 proyek Vektor Gauss v2 (Rust), kriteria lulusn
 | 2 | `vg-core` komponen dan tag; `vg-db` baca | Sama dengan Python pada >= 20 sesi asli | M2 | Selesai: 16 sesi persis, 4 sesi beda dengan sebab terjelaskan. `PgSource` belum pernah jalan di DB hidup |
 | 3 | `technical` dan `setup`; frekuensi A/B/C; pembekuan | Test per rumus; parameter beku | M3 | Selesai: parameter 2.0.0 beku |
 | 3d | Uji retrospektif tersegel | Status bukti tercatat | M4 (sebagian) | Selesai satu kali: `Inconclusive` |
-| 4 | Skema `v2`, perekam harian forward, D.5 keluar, `/eval` | Sinyal dicatat pada harinya | M4 | **Sedang dikerjakan**: 4.0 sampai 4.6 selesai secara kode (timer berjalan sejak 2026-12-10, `eval` dan D.5 teruji); **ditutup** setelah pemeriksaan pagi 2026-12-11 membuktikan rekaman pada harinya |
+| 4 | Skema `v2`, perekam harian forward, D.5 keluar, `/eval` | Sinyal dicatat pada harinya | M4 | **Selesai** 2026-12-10: sesi 2026-12-10 dicatat pukul 20:00 pada harinya (830 saham, semua `forward`), tidak ada sesi terlewat sejak 2026-12-09 |
 | 5 | `vg-web`, mulai dari `/stock` | Angka flow sama dengan Python (hanya yang punya padanan); halaman setup jalan | M5 | **Dimulai 2026-12-10** ([D-021](DECISIONS.md#d-021-lingkungan-lokal-sandbox-dan-vg-web-v0-baca-saja-hanya-loopback-bukan-bukti)): v0 lokal (`/`, `/stock`, `/eval`, `/health`) jalan di localhost; belum ada autentikasi, belum boleh di VPS |
 | 6 | `vg-sources`, `vg-cli`, EOD bayangan | Hasil sama selama >= 20 hari bursa | M6 | Belum; di sini `PgSource` pertama dijalankan di VPS |
 | 7 | Penggantian Python | Sesudah 2027-03-01, keputusan pemilik, amandemen register | M7 | Belum |

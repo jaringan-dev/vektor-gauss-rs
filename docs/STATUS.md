@@ -16,7 +16,7 @@ Dokumen ini DITULIS ULANG di akhir setiap sesi (bukan ditambah). Riwayat ada di 
 
 ## Sekarang
 
-Per 2026-12-10, Vektor Gauss v2 (Rust) berada di **tahap 4 (perekam harian)**, kode selesai, menunggu satu malam pembuktian dan satu persetujuan pemilik.
+Per 2026-12-10, **tahap 4 (perekam harian) selesai**: sinyal tercatat pada harinya. Forward berjalan (2 sesi, sinyal B 0 dari 300). Menunggu satu persetujuan pemilik (FORWARD-QUESTIONS-1).
 
 - Tahap 0 sampai 3 selesai ([ROADMAP](ROADMAP.md)). Parameter bagian C dan D **beku sebagai 2.0.0** ([FREEZE-1](registry/FREEZE-1.md)): mengubah berkas beku = versi baru dan jam uji mulai dari nol. Periode tersegel 2025 sampai Desember 2026 dibuka **satu kali**, hasil `Inconclusive` ([SEALED-TEST-1](registry/SEALED-TEST-1.md)); jangan diulang.
 - **Perekam berjalan** ([D-019](DECISIONS.md#d-019-perekam-harian-v2-menulis-ke-skema-v2-di-db-produksi-lewat-role-vg_v2-dijalankan-timer-di-vps)): `vg-record.timer` di VPS (tiap 15 menit 20:00 sampai 07:00 WIB) menulis ke skema `v2` lewat role `vg_v2`. Rekaman pertama: sesi 2026-12-09, 834 saham, A 23, B 0, C 0, berlabel `forward`, ditulis 00:15 WIB. Role baca `vg_rec_ro`; biner musl di `/home/ubuntu/vg-record/vg-record`; kredensial di `/home/ubuntu/.vg-record.env` (0600).
@@ -29,7 +29,7 @@ Per 2026-12-10, Vektor Gauss v2 (Rust) berada di **tahap 4 (perekam harian)**, k
 
 ## Berikutnya
 
-1. **Pemeriksaan pagi pertama yang bermakna: 2026-12-11 setelah 07:00 WIB.** Jalankan `deploy/check_forward.sql` (cara di berkas itu). Harus: sesi 2026-12-10 `ok`, baris `forward` = jumlah saham, waktu tulis pertama sebelum 08:00 WIB, daftar sesi tanpa catatan forward kosong. Ini menentukan apakah tahap 4 dinyatakan selesai (kriteria: sinyal dicatat pada harinya).
+1. **Pemeriksaan berkala perekam** dengan `deploy/check_forward.sql` (cara di berkas itu): status `ok`, baris `forward` = jumlah saham, daftar sesi tanpa catatan forward kosong. Terakhir dicek 2026-12-10 23:20 WIB: semua terpenuhi.
 2. Tahap 5 sudah dimulai lokal. Berikutnya: halaman `/stock` lebih lengkap (indikator, riwayat flow), lalu autentikasi dan proksi sebelum ada yang dipasang di VPS.
 
 ## Menunggu pemilik
@@ -39,7 +39,7 @@ Urut menurut mendesaknya:
 1. **Setujui atau ubah [FORWARD-QUESTIONS-1](registry/FORWARD-QUESTIONS-1.md)** (pertanyaan sekunder A dibanding semesta likuid, aturan tidak mengintip, aturan pengamatan ulang). Cara menyetujui: ganti baris `Disetujui pemilik: (menunggu persetujuan)` dengan tanggal. Sebaiknya sebelum ada hasil pertama yang bisa dilihat; tanpa itu `vg-record eval` menolak jalan.
 2. **Konfirmasi: pengambilan IDX tetap Python** (Rust diblok Cloudflare, tahap 0b) dan produksi Python terus berjalan sebagai sumber data. Perekam v2 bergantung pada ini. Terkait: keputusan kuota feed arjum (paket berakhir sekitar 2026-12-17).
 3. **Pilih akses `vg-web` di VPS** ([D-022](DECISIONS.md#d-022-akses-ke-vg-web-di-vps-usulan-menunggu-keputusan-pemilik), usulan A: terowongan ssh). Tanpa keputusan, `vg-web` tetap lokal.
-4. Pemeriksaan pagi otomatis (peringatan bila hari terlewat)? Sekarang manual (satu pengingat sesi untuk 2026-12-11). Bentuk peringatan perlu dipilih (email, atau berkas penanda).
+4. Pemeriksaan pagi otomatis (peringatan bila hari terlewat)? Sekarang manual. Bentuk peringatan perlu dipilih (email, atau berkas penanda).
 5. Syarat 300 sinyal untuk uji forward: pada laju B sekitar 0,33 sampai 0,42 per hari itu butuh sekitar 2,9 sampai 3,7 tahun (estimasi). Terima, turunkan, atau ubah.
 6. Aturan `is_confirmed` (jendela flow 5 hari): hanya pemilik yang menetapkan; tidak menghalangi apa pun sekarang.
 

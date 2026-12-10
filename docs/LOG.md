@@ -283,3 +283,7 @@ Pemakaian hari kerja pada ekspor `feed_call_log`: sekitar 1.500 sampai 3.200, sa
 ## 2026-12-10: rencana kuota arjum gratis (usulan)
 
 `docs/spec/ARJUM-QUOTA-PLAN.md`: bila paket tidak diperpanjang, matikan tape (saklar `VG_DONE_DETAILS` di `eod.sh`) dan saham tidak likuid (`VG_ILLIQUID=0`), perkiraan ~730 panggilan per hari. Dicek lebih dulu: 17 tag v1 tidak membaca tape; perekam WebSocket belum cocok sebagai pengganti (24% dari 85 saham-hari). Belum ada yang dijalankan; produksi tidak diubah.
+
+## 2026-12-10: saklar kuota dipasang di produksi
+
+`598a540` di VPS (3.780 tes lulus, `vg-web` dan `/healthz` sehat, dua pengingat crontab diganti). Perilaku belum berubah: tape dan saham tidak likuid masih diambil. Tersisa dari `ARJUM-QUOTA-PLAN.md`: dua baris `.env` sekitar 28 sampai 30 Desember.

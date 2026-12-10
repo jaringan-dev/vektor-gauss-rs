@@ -12,7 +12,7 @@ supersedes: []
 
 # Rencana turun ke kuota arjum gratis
 
-**Status: disetujui untuk dijalankan (2026-12-10). Kode 2.1 sampai 2.3 sudah di-commit lokal di `vektor-gauss`; belum di-push dan belum di-deploy.** Rencana ini hanya dipakai bila paket Supporter tidak diperpanjang. Paket berakhir sekitar **2027-01-02**; sesudahnya kuota 1.000 panggilan per hari. Yang diubah adalah produksi (repo `vektor-gauss`, VPS), sehingga tiap langkah perlu izin pemilik.
+**Status: kode sudah di-deploy (2026-12-10, `598a540`). Saklar di `.env` belum dimatikan: rencananya sekitar 28 sampai 30 Desember, kecuali paket diperpanjang.** Rencana ini hanya dipakai bila paket Supporter tidak diperpanjang. Paket berakhir sekitar **2027-01-02**; sesudahnya kuota 1.000 panggilan per hari. Yang diubah adalah produksi (repo `vektor-gauss`, VPS), sehingga tiap langkah perlu izin pemilik.
 
 ## 1. Perkiraan pemakaian sesudah perubahan
 

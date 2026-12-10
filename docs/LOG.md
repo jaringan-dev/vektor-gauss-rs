@@ -229,3 +229,11 @@ Keduanya deskriptif: **Not tested** sebagai sinyal.
 ## 2026-12-10: Brokers, tab Retail flow
 
 `/brokers?tab=retail`: net broker ritel (YP, XL, XC, PD, AG, CP; daftar heuristik) per saham selama 15 sesi terakhir tabel broker lengkap, dua sisi penuh, urut rupiah atau porsi; aturan dari `retailflow.py` produksi (`crates/vg-web/src/retail.rs`, 4 tes). `/retail-flow` dialihkan (301). **Paritas dengan Python:** SQL dan fungsi `build` produksi dijalankan apa adanya pada data lokal (15 sesi sampai 2026-12-09): 41 saham jual dan 63 beli, urutan dan 1.352 sel per urutan sama (toleransi pembulatan). Halaman menyebut hasil uji produksi 17 Nov 2026 (tidak ada edge); uji itu tidak diulang di Rust, dan uji mingguan produksi tidak ditampilkan.
+
+## 2026-12-10: Halaman Market
+
+`/market` dengan lima tab (`crates/vg-web/src/market/`): **Summary** (indeks gabungan, saham naik/turun, arus asing, daftar arus masuk dan keluar saham likuid, laporan kepemilikan, suspensi, daftar kepemilikan terkonsentrasi, aksi korporasi, saham tidak diperdagangkan), **Sectors** (rotasi relatif sektor dan saham per sektor), **Indices**, **Calendar**, **Groups**. Aturan dari `market.py`, `today.py`, `rotation.py`, `indices.py`, `tradingcal.py`, `groups.py` produksi. `/today`, `/rotation`, `/indices`, `/calendar`, `/groups` dialihkan (301). Data: `local/vg load-market` (tickers, price_adj, corp_actions, corp_events, disclosure_filings, trading_halts, hsc_events, index_bars penuh 69.940 baris) dari ekspor v1.
+
+**Paritas dengan Python** pada data lokal: urutan dan nilai indeks (46), titik rotasi sektor (300 baris pada 18 kombinasi), ringkasan grup (8), acara kalender (3 bulan), daftar libur, daftar saham tidak diperdagangkan. **Arus asing** dihitung dari `price_bars` (rumus `nff_idr`) karena `signal_components` lokal hanya berisi `bpi3`; dibandingkan dengan `signal_components` produksi 2026-12-09 (baca-saja): total pasar, saham likuid, 5 sesi, dan dua daftar 8 saham sama.
+
+**Tidak dibuat:** watchlist pribadi; kolom kuadran, konsistensi asing, tag, dan batas arus broker di daftar arus; grafik interaktif indeks.

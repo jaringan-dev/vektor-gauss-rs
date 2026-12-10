@@ -14,6 +14,7 @@ local/vg web [PORT]     # http://127.0.0.1:8088/ ; needs VG_RO_URL (role vg_rec_
 | `/screener?tab=movers&date=&board=&liquid=&reg=` | the five daily price and activity rankings of a session; `/movers` redirects here |
 | `/brokers?tab=stalker&broker=&window=&foreign=` | one broker, newest N sessions: stocks it bought and sold the most, net (complete stock-days only) |
 | `/brokers?tab=inventory&ticker=&range=&unit=&investor=` | running net of the 5 biggest net-buying and 5 net-selling brokers of one stock |
+| `/market?tab=summary\|sectors\|indices\|calendar\|groups` | the session in numbers and events, sector rotation, every index, the exchange calendar, business groups; `/today`, `/rotation`, `/indices`, `/calendar`, `/groups` redirect here |
 | `/brokers?tab=retail&sort=` | retail brokers' net per stock over the last 15 sessions, both sides; `/retail-flow` redirects here |
 | `/brokers?date=&min=` | stocks where one broker bought or sold over half of the day's value (same rules as production `dominant.py`, parity checked) |
 | `/go?q=TICKER` | search box target, redirects to `/stock/TICKER` |

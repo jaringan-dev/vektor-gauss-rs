@@ -35,7 +35,7 @@ pub const NAV: [NavItem; 7] = [
         key: "market",
         label: "Market",
         href: "/market",
-        ready: false,
+        ready: true,
     },
     NavItem {
         key: "brokers",
@@ -84,7 +84,7 @@ h2{font-size:15px;margin:22px 0 8px}form.find{margin:0 0 14px}form.find input{wi
 table{border-collapse:collapse;width:100%;background:var(--panel);border:1px solid var(--line);border-radius:var(--r);overflow:hidden}\
 th,td{padding:5px 10px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}th{color:var(--mute);font-weight:600;font-size:12px}\
 th:first-child,td:first-child{text-align:left;position:sticky;left:0;background:var(--panel)}tr:last-child td{border-bottom:0}.scroll{overflow-x:auto}\
-.tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin:10px 0 14px}.tabs a{padding:6px 12px;color:var(--mute);border-bottom:2px solid transparent}\
+.tabs{display:flex;flex-wrap:wrap;gap:4px;border-bottom:1px solid var(--line);margin:10px 0 14px}.tabs a{padding:6px 12px;color:var(--mute);border-bottom:2px solid transparent}\
 .tabs a.on{color:var(--text);border-color:var(--accent);font-weight:600}\
 .badge{display:inline-block;font-size:11px;border-radius:10px;padding:1px 8px;border:1px solid var(--line);color:var(--mute)}\
 .badge.ok{color:var(--good);border-color:var(--good)}.badge.no{color:var(--bad);border-color:var(--bad)}.badge.wait{color:var(--warn);border-color:var(--warn)}\
@@ -358,14 +358,14 @@ mod tests {
         );
         assert!(!h.contains("<img"), "{h}");
         assert!(h.contains("<a class=\"on\" href=\"/setups\">Setups</a>"));
-        assert!(h.contains("not in local build"));
+        assert!(h.contains("<a href=\"/market\">Market</a>"));
         assert!(h.contains("<form class=\"find\" action=\"/go\""));
     }
 
     #[test]
     fn eight_pages_minus_stock_are_in_the_nav() {
         assert_eq!(NAV.len(), 7);
-        assert!(NAV.iter().filter(|n| n.ready).count() >= 6);
+        assert!(NAV.iter().all(|n| n.ready));
         assert!(page(&ctx(), "t", "l", "").contains("LOCAL SANDBOX"));
     }
 

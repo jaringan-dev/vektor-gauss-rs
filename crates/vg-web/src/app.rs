@@ -2,7 +2,7 @@
 
 use crate::pages::{self, Ladder, Run, SetupRow};
 use crate::ui::Ctx;
-use crate::{brokers, inventory, movers, retail, screener, stalker};
+use crate::{brokers, inventory, market, movers, retail, screener, stalker};
 use crate::{valid_date, valid_ticker};
 use vg_core::setup::{flow_state, FlowState};
 use vg_core::technical::{adjusted_series, compute_indicators};
@@ -901,6 +901,15 @@ pub fn route(src: &mut dyn Source, url: &str) -> (u16, String) {
     if path == "/retail-flow" {
         return (301, "/brokers?tab=retail".into());
     }
+    if path == "/today" {
+        return (301, "/market".into());
+    }
+    for old in ["rotation", "indices", "calendar", "groups"] {
+        if path.strip_prefix('/') == Some(old) {
+            let tab = if old == "rotation" { "sectors" } else { old };
+            return (301, format!("/market?tab={tab}"));
+        }
+    }
     if path == "/movers" {
         return (301, "/screener?tab=movers".into());
     }
@@ -918,6 +927,7 @@ pub fn route(src: &mut dyn Source, url: &str) -> (u16, String) {
         "/screener" => screener_view(src, &ctx_for("screener"), date, query).map(Some),
         "/brokers" => brokers_view(src, &ctx_for("brokers"), date, query).map(Some),
         "/system" => system(src, &ctx_for("system")).map(Some),
+        "/market" => market::view(src, &ctx_for("market"), query).map(Some),
         "/eval" => eval(src, &ctx_for("eval"), tab.as_deref()).map(Some),
         p if p.starts_with("/stock/") => {
             let t = &p["/stock/".len()..];
@@ -1005,6 +1015,9 @@ mod tests {
     fn old_health_address_redirects_to_system() {
         assert_eq!(get("/health"), (301, "/system".into()));
         assert_eq!(get("/movers"), (301, "/screener?tab=movers".into()));
+        assert_eq!(get("/today"), (301, "/market".into()));
+        assert_eq!(get("/rotation"), (301, "/market?tab=sectors".into()));
+        assert_eq!(get("/groups"), (301, "/market?tab=groups".into()));
         assert_eq!(get("/retail-flow"), (301, "/brokers?tab=retail".into()));
     }
 

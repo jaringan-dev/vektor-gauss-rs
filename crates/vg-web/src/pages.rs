@@ -28,6 +28,9 @@ pub struct Ladder {
     pub avg_price: Option<f64>,
 }
 
+/// (date, bpi3, overlap3, flow state)
+pub type FlowDay = (String, Option<f64>, Option<usize>, String);
+
 pub struct Stock {
     pub banner: String,
     pub ticker: String,
@@ -48,6 +51,12 @@ pub struct Stock {
     pub sellers: Vec<Ladder>,
     /// Newest first: (date, close, value).
     pub history: Vec<(String, Option<f64>, Option<f64>)>,
+    /// Technical indicators of the session as (name, formatted value).
+    pub indicators: Vec<(String, String)>,
+    /// Newest first: (date, bpi3, overlap3, flow state).
+    pub flow_history: Vec<FlowDay>,
+    /// Consecutive sessions, up to the session shown, whose flow state was ACCUMULATING.
+    pub streak: usize,
 }
 
 pub struct Run {
@@ -173,6 +182,26 @@ pub fn stock(x: &Stock) -> String {
         x.arms.2,
         esc(&zone(x.zone))
     );
+    s.push_str("<h2>Technical indicators</h2><table>");
+    for (k, v) in &x.indicators {
+        s.push_str(&format!("<tr><td>{}</td><td>{}</td></tr>", esc(k), esc(v)));
+    }
+    s.push_str("</table>");
+    s.push_str(&format!(
+        "<h2>Flow, last sessions</h2><p>Consecutive ACCUMULATING sessions up to {}: <b>{}</b>.</p><table><tr><th>Date</th><th>State</th><th>bpi3</th><th>overlap3</th></tr>",
+        esc(&x.session),
+        x.streak
+    ));
+    for (d, b3, ov, st) in &x.flow_history {
+        s.push_str(&format!(
+            "<tr><td>{}</td><td>{}</td><td>{}</td><td>{}</td></tr>",
+            esc(d),
+            esc(st),
+            n(*b3, 3),
+            ov.map_or("-".into(), |v| v.to_string())
+        ));
+    }
+    s.push_str("</table>");
     s.push_str(&ladder("Top buyers", &x.buyers));
     s.push_str(&ladder("Top sellers", &x.sellers));
     s.push_str("<h2>Last sessions</h2><table><tr><th>Date</th><th>Close</th><th>Value</th></tr>");
@@ -271,6 +300,9 @@ mod tests {
             }],
             sellers: vec![],
             history: vec![(evil.into(), None, None)],
+            indicators: vec![(evil.into(), evil.into())],
+            flow_history: vec![(evil.into(), None, None, evil.into())],
+            streak: 0,
         };
         assert!(!stock(&st).contains("<img"));
         let hl = Health {

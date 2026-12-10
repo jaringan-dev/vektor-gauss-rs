@@ -181,3 +181,9 @@ Atas persetujuan pemilik dipasang `/etc/systemd/system/vg-record.service` dan `v
 **L3:** crate `vg-web` (`tiny_http`, HTML ditulis tangan dengan `esc`). Diperiksa dengan `curl`: `/` 200, `/stock/AVIA?date=2026-11-27` 200 (zona 316 sampai 324, stop 304, sepuluh pembeli dan penjual), `/eval` 200 (angka return tidak tampil), `/health` 200, ticker tak dikenal dan ticker berisi markup 404, tanggal salah 400; soket hanya di `127.0.0.1`; `VG_WEB_ADDR=0.0.0.0:...` ditolak (kode keluar 2). 6 tes unit (escape, aturan ticker, loopback, halaman `/eval` tanpa angka).
 
 **Tidak disentuh:** `vg_local`, VPS (perekam dan timer tetap versi `78d889984924`, hanya dibaca), 12 berkas beku (hash lulus), periode tersegel, FORWARD-QUESTIONS-1. Pemeriksaan pagi 2026-12-11 tetap syarat penutupan tahap 4.
+
+## 2026-12-10: `vg-web` tes rute dan halaman `/stock` lebih lengkap
+
+**Tes rute:** penanganan permintaan dipindah ke pustaka dan diuji dengan `Source` palsu (200 dengan spanduk, 404, 400, galat database tidak bocor, `/eval` tanpa angka return). Ketemu bahwa `parse_date` bersama menerima bulan 13 dan bentuk pendek; `vg-web` kini memakai `valid_date` ketat (CLI tidak diubah).
+
+**`/stock`:** menambah indikator teknikal sesi (EMA20, EMA50, ATR14, lebar Bollinger, squeeze, resistance dan support 20, breakout, extension, volume naik/turun) lewat `vg_core::technical` yang sama dengan perekam, dan riwayat flow 20 sesi (bpi3, overlap3, status) beserta jumlah sesi ACCUMULATING beruntun. Pemeriksaan AVIA 2026-11-27: EMA20 316,65 (zona 316 sampai 324, stop 304 cocok), flow 20 sesi sama dengan `signal_components`, beruntun 2 sesi. Belum dibandingkan dengan halaman Python `/stock`.

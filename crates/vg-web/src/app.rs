@@ -2,8 +2,10 @@
 
 use crate::pages::{self, Ladder, Run};
 use crate::valid_ticker;
+use vg_core::setup::{flow_state, FlowState};
+use vg_core::technical::{adjusted_series, compute_indicators};
 use vg_db::{rows, Source};
-use vg_record::compute::{arm_counts, compute_rows, Row};
+use vg_record::compute::{arm_counts, compute_rows, Row, HISTORY_CAP};
 use vg_record::export::{fmt, parse_date};
 use vg_record::forward;
 use vg_record::load::{err, load_inputs, one};
@@ -65,6 +67,41 @@ LEFT JOIN local_broker_names n USING (broker_code) WHERE l.session_date = DATE '
     Ok(out)
 }
 
+fn pct(v: Option<f64>) -> String {
+    v.map_or("-".into(), |x| format!("{x:.3}"))
+}
+
+fn flag(v: Option<bool>) -> String {
+    v.map_or("-".into(), |x| if x { "yes" } else { "no" }.into())
+}
+
+fn state_label(f: FlowState) -> &'static str {
+    match f {
+        FlowState::Accumulating => "ACCUMULATING",
+        FlowState::Distributing => "DISTRIBUTING",
+        FlowState::Wash => "WASH",
+        FlowState::Neutral => "NEUTRAL",
+        FlowState::Unknown => "UNKNOWN",
+    }
+}
+
+/// Stored flow of one ticker for its last 20 sessions up to `date` (newest first) and the run of ACCUMULATING sessions ending at `date`.
+fn flow_history(src: &mut dyn Source, ticker: &str, date: &str) -> Result<(Vec<pages::FlowDay>, usize), String> {
+    let sql = format!(
+        "SELECT s.session_date::text, s.bpi3::float8, s.bpi_overlap3::float8 FROM signal_components s WHERE s.ticker = '{ticker}' AND s.session_date <= DATE '{date}' \
+AND s.session_date IN (SELECT session_date FROM trading_calendar WHERE session_date <= DATE '{date}' ORDER BY session_date DESC LIMIT 20) ORDER BY s.session_date DESC"
+    );
+    let mut out = Vec::new();
+    for r in src.query(&sql).map_err(err)? {
+        let b = rows::f64_opt(&r[1]).map_err(err)?;
+        let o = rows::f64_opt(&r[2]).map_err(err)?.map(|v| v as usize);
+        let st = state_label(flow_state(b, o)).to_string();
+        out.push((rows::text(&r[0]).map_err(err)?, b, o, st));
+    }
+    let streak = out.iter().take_while(|x| x.3 == "ACCUMULATING").count();
+    Ok((out, streak))
+}
+
 /// None when the ticker has no row on that session.
 fn stock(src: &mut dyn Source, ticker: &str, date: Option<&str>) -> Result<Option<String>, String> {
     let ses = match date {
@@ -89,6 +126,34 @@ fn stock(src: &mut dyn Source, ticker: &str, date: Option<&str>) -> Result<Optio
                 .collect()
         })
         .unwrap_or_default();
+    let ind = inp.bars.get(ticker).map(|tb| {
+        compute_indicators(&adjusted_series(
+            &inp.cal[inp.cal.len().saturating_sub(HISTORY_CAP)..],
+            tb,
+        ))
+    });
+    let indicators = ind.map_or_else(Vec::new, |i| {
+        vec![
+            ("EMA20".into(), pct(i.ema20)),
+            ("EMA50".into(), pct(i.ema50)),
+            ("ATR14".into(), pct(i.atr14_ta)),
+            ("Bollinger width 20".into(), pct(i.bbw20)),
+            (
+                "Squeeze (now / recent)".into(),
+                format!("{} / {}", flag(i.squeeze), flag(i.squeeze_recent)),
+            ),
+            ("Resistance 20".into(), pct(i.r20)),
+            ("Support 20".into(), pct(i.s20)),
+            ("Breakout".into(), flag(i.breakout)),
+            ("Extension (ATR)".into(), pct(i.extension)),
+            ("Overextended".into(), flag(i.overextended)),
+            (
+                "Up / down volume ratio".into(),
+                format!("{} / {}", pct(i.up_vol_ratio), pct(i.down_vol_ratio)),
+            ),
+        ]
+    });
+    let (flow_history, streak) = flow_history(src, ticker, &date)?;
     Ok(Some(pages::stock(&pages::Stock {
         banner: banner(src),
         ticker: ticker.into(),
@@ -108,6 +173,9 @@ fn stock(src: &mut dyn Source, ticker: &str, date: Option<&str>) -> Result<Optio
         buyers: ladder(src, ticker, &date, 'B')?,
         sellers: ladder(src, ticker, &date, 'S')?,
         history,
+        indicators,
+        flow_history,
+        streak,
     })))
 }
 

@@ -9,7 +9,7 @@ local/vg web [PORT]     # http://127.0.0.1:8088/ ; needs VG_RO_URL (role vg_rec_
 | Path | Shows |
 |---|---|
 | `/` | latest session: counts of arms A, B, C and the B setups with zone and stop |
-| `/stock/{TICKER}?date=YYYY-MM-DD` | flow state, bpi3/overlap3, trend, arms, D.3 zone, top 10 buyers and sellers, last 20 closes |
+| `/stock/{TICKER}?date=YYYY-MM-DD` | flow state, bpi3/overlap3, trend, arms, D.3 zone, technical indicators, 20-session flow history with ACCUMULATING streak, top 10 buyers and sellers, last 20 closes |
 | `/eval` | counts only; **never a return figure** |
 | `/health` | last recorder runs, latest session |
 

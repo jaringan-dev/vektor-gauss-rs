@@ -1,6 +1,7 @@
 //! vg-web: local, read-only pages for Vektor Gauss v2 (stage 5, first slice). Rendering is pure (data in, HTML out) so it can be tested without a database.
 //! Every dynamic value goes through `esc`. The server (`main.rs`) binds loopback only and has no authentication: it must not be exposed before one exists.
 
+pub mod app;
 pub mod pages;
 
 /// HTML-escape text for element content and quoted attributes.
@@ -28,6 +29,34 @@ pub fn valid_ticker(t: &str) -> bool {
         && b[1..]
             .iter()
             .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || *c == b'.' || *c == b'-')
+}
+
+/// Strict `YYYY-MM-DD` of a real calendar day (the shared `parse_date` also accepts month 13 and short forms).
+pub fn valid_date(s: &str) -> bool {
+    let b = s.as_bytes();
+    if b.len() != 10
+        || b[4] != b'-'
+        || b[7] != b'-'
+        || !b
+            .iter()
+            .enumerate()
+            .all(|(i, c)| i == 4 || i == 7 || c.is_ascii_digit())
+    {
+        return false;
+    }
+    let (y, m, d): (u32, u32, u32) = (
+        s[..4].parse().unwrap_or(0),
+        s[5..7].parse().unwrap_or(0),
+        s[8..].parse().unwrap_or(0),
+    );
+    let leap = (y % 4 == 0 && y % 100 != 0) || y % 400 == 0;
+    let dim = match m {
+        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+        4 | 6 | 9 | 11 => 30,
+        2 => 28 + u32::from(leap),
+        _ => return false,
+    };
+    y >= 1990 && (1..=dim).contains(&d)
 }
 
 /// True only for the loopback interface, the one address the server may bind.
@@ -65,6 +94,27 @@ mod tests {
             "AVIA\n",
         ] {
             assert!(!valid_ticker(bad), "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn date_rules() {
+        for ok in ["2026-12-09", "2024-02-29", "1990-01-01"] {
+            assert!(valid_date(ok), "{ok}");
+        }
+        for bad in [
+            "",
+            "2026-13-01",
+            "2026-1-1",
+            "2026-02-29",
+            "2026-04-31",
+            "-026-12-09",
+            "2026-12-09 ",
+            "2026-12-09'",
+            "1989-12-31",
+            "２０２６-12-09",
+        ] {
+            assert!(!valid_date(bad), "{bad:?}");
         }
     }
 

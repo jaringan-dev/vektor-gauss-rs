@@ -14,5 +14,7 @@ COPY (SELECT session_date, close FROM index_bars WHERE index_code = 'COMPOSITE' 
 COPY (SELECT session_date, ticker, bpi3, bpi_overlap3 FROM signal_components WHERE session_date > :'since' AND bpi3 IS NOT NULL) TO STDOUT;
 \echo #levels
 COPY (SELECT session_date, ticker, side, rank, broker_code, val, vol, freq, avg_price FROM broker_levels WHERE session_date > :'since' ORDER BY 1, 2, 3, 4) TO STDOUT;
+\echo #flows
+COPY (SELECT session_date, ticker, broker_code, side_flag, buy_val, sell_val, buy_vol, sell_vol FROM broker_flows_full WHERE session_date > :'since' ORDER BY 1, 2, 3) TO STDOUT;
 \echo #end
 ROLLBACK;

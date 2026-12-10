@@ -2,6 +2,7 @@
 # local/vg: run the project on this laptop against a LOCAL Postgres database. A sandbox: nothing here is forward evidence. See local/README.md.
 #   init              create database vg_rs_local, the tables, schema v2, roles (idempotent); writes local/.env (git-ignored)
 #   load [--reload]   load the exports in ~/vg-data (prices, flow, broker ladders) into the local database
+#   load-flows        load only ~/vg-data/broker_flows_full.tsv.gz (daily net flow per broker)
 #   sync [--from D]   fetch sessions newer than the local data from the VPS, READ ONLY over ssh (sql/local_sync.sql); --from D replaces sessions >= D
 #   record [D] [--dry-run]   run vg-record for a session against the local database
 #   web [PORT]        local read-only pages at http://127.0.0.1:PORT/ (default 8088); loopback only
@@ -36,6 +37,9 @@ cmd_init() {
     sql -c "GRANT SELECT ON public.local_broker_names TO vg_rec_ro"
     rm -f "$ENVF"
   fi
+  if [ "$(sql -At -c "select count(*) from information_schema.tables where table_schema='public' and table_name='broker_flows_full'")" = 0 ] && has_role vg_rec_ro; then
+    sql -f sql/local_flows_table.sql
+  fi
   if [ ! -f "$ENVF" ]; then
     local a b; a=$(openssl rand -hex 16); b=$(openssl rand -hex 16)
     printf "ALTER ROLE vg_v2 LOGIN PASSWORD '%s';\nALTER ROLE vg_rec_ro LOGIN PASSWORD '%s';\n" "$a" "$b" | adm -f - >/dev/null
@@ -59,9 +63,10 @@ ingest() {
     CREATE UNLOGGED TABLE stg.price(d date, ticker text, close numeric, prev numeric, high numeric, low numeric, volume numeric, value numeric, tier smallint);
     CREATE UNLOGGED TABLE stg.ihsg(d date, close numeric);
     CREATE UNLOGGED TABLE stg.flow(d date, ticker text, bpi3 numeric, overlap smallint);
+    CREATE UNLOGGED TABLE stg.flows(d date, ticker text, code text, side_flag text, buy_val numeric, sell_val numeric, buy_vol numeric, sell_vol numeric);
     CREATE UNLOGGED TABLE stg.levels(d date, ticker text, side char(1), rank smallint, code text, val numeric, vol numeric, freq numeric, avg_price numeric)"
   local pair sec tbl
-  for pair in brokers:brokers cal:cal price:price ihsg:ihsg flow:flow levels:levels; do
+  for pair in brokers:brokers cal:cal price:price ihsg:ihsg flow:flow levels:levels flows:flows; do
     sec=${pair%%:*}; tbl=${pair##*:}
     eval "$src" | awk -v s="$sec" '/^#/{cur=substr($0,2);next} cur==s' | sql -c "\\copy stg.$tbl FROM STDIN"
   done
@@ -74,6 +79,7 @@ ingest() {
     INSERT INTO signal_components(session_date, ticker, bpi3, bpi_overlap3, data_flags) SELECT d, ticker, bpi3, overlap, '{local_export}' FROM stg.flow ON CONFLICT DO NOTHING;
     INSERT INTO broker_levels(session_date, ticker, side, rank, broker_code, val, vol, freq, avg_price, source, source_tier)
       SELECT d, ticker, side, rank, code, val, vol, freq, avg_price, 'local_export', 3 FROM stg.levels ON CONFLICT DO NOTHING;
+    INSERT INTO broker_flows_full SELECT d, ticker, code, side_flag, buy_val, sell_val, buy_vol, sell_vol FROM stg.flows ON CONFLICT DO NOTHING;
     SET client_min_messages = warning; DROP SCHEMA stg CASCADE"
   sql -c "ANALYZE"
 }
@@ -81,11 +87,12 @@ ingest() {
 cmd_load() {
   [ "$(sql -At -c "select count(*) from price_bars")" = 0 ] || {
     [ "${1:-}" = "--reload" ] || die "price_bars is not empty; use 'load --reload' to empty the five tables and load again"
-    sql -c "TRUNCATE price_bars, index_bars, signal_components, broker_levels, trading_calendar, local_broker_names"
+    sql -c "TRUNCATE price_bars, index_bars, signal_components, broker_levels, trading_calendar, local_broker_names, broker_flows_full"
   }
   [ -f "$DATA/freq_prices_1100s.tsv.gz" ] && [ -f "$DATA/broker_levels_full.tsv.gz" ] || die "exports missing in $DATA (see data/MANIFEST.tsv and sql/)"
   echo "loading prices, flow, calendar from freq_prices_1100s ..."; ingest "zcat '$DATA/freq_prices_1100s.tsv.gz'"
   echo "loading broker ladders (14 million rows, a few minutes) ..."; ingest "zcat '$DATA/broker_levels_full.tsv.gz'"
+  if [ -f "$DATA/broker_flows_full.tsv.gz" ]; then echo "loading broker flows (7 million rows) ..."; ingest "zcat '$DATA/broker_flows_full.tsv.gz'"; fi
   cmd_check
 }
 
@@ -100,7 +107,16 @@ cmd_check() {
   cmp index_bars "$(sec_count "$f" ihsg)" "$(sql -At -c "select count(*) from index_bars where session_date <= '$last'")"
   cmp signal_components "$(sec_count "$f" flow)" "$(sql -At -c "select count(*) from signal_components where session_date <= '$last'")"
   cmp broker_levels "$(sec_count "$b" levels)" "$(sql -At -c "select count(*) from broker_levels where session_date <= '$last'")"
+  local fl="$DATA/broker_flows_full.tsv.gz"
+  if [ -f "$fl" ]; then cmp broker_flows_full "$(sec_count "$fl" flows)" "$(sql -At -c "select count(*) from broker_flows_full where session_date <= '$last'")"; else echo "  skip  broker_flows_full: no $fl (see sql/flows_export.sql)"; fi
   [ "$ok" = 1 ] && echo "CHECK OK" || { echo "CHECK FAILED"; return 1; }
+}
+
+cmd_loadflows() {
+  local fl="$DATA/broker_flows_full.tsv.gz"
+  [ -f "$fl" ] || die "no $fl: export it first (sql/flows_export.sql, see local/README.md)"
+  sql -c "TRUNCATE broker_flows_full"
+  echo "loading broker flows (7 million rows) ..."; ingest "zcat '$fl'"; cmd_check
 }
 
 cmd_sync() {
@@ -137,17 +153,18 @@ cmd_web() {
 
 cmd_status() {
   echo "database: $DB ($(sql -At -c "select shobj_description(oid,'pg_database') from pg_database where datname='$DB'"))"
-  sql -At -F ' | ' -c "select 'sessions', count(*), min(session_date), max(session_date) from trading_calendar" -c "select 'price_bars', count(*) from price_bars" -c "select 'broker_levels', count(*) from broker_levels" -c "select 'signal_components (bpi3)', count(*) from signal_components" -c "select 'v2.setup_snapshot', count(*), coalesce(max(session_date)::text,'-') from v2.setup_snapshot" -c "select 'v2.recorder_runs', count(*) from v2.recorder_runs"
+  sql -At -F ' | ' -c "select 'sessions', count(*), min(session_date), max(session_date) from trading_calendar" -c "select 'price_bars', count(*) from price_bars" -c "select 'broker_levels', count(*) from broker_levels" -c "select 'broker_flows_full', count(*) from broker_flows_full" -c "select 'signal_components (bpi3)', count(*) from signal_components" -c "select 'v2.setup_snapshot', count(*), coalesce(max(session_date)::text,'-') from v2.setup_snapshot" -c "select 'v2.recorder_runs', count(*) from v2.recorder_runs"
 }
 
 case "${1:-}" in
   init) cmd_init ;;
   load) shift; cmd_load "$@" ;;
+  load-flows) cmd_loadflows ;;
   sync) shift; cmd_sync "$@" ;;
   record) shift; cmd_record "$@" ;;
   web) shift; cmd_web "$@" ;;
   check) cmd_check ;;
   status) cmd_status ;;
   psql) exec psql -d "$DB" ;;
-  *) sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
+  *) sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
 esac

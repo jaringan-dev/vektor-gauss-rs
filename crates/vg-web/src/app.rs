@@ -1,7 +1,8 @@
-//! Request handling: a URL in, (status, HTML) out, over any `vg_db::Source` (so it is testable without a database).
+//! Request handling: a URL in, (status, body) out, over any `vg_db::Source` (so it is testable without a database).
 
-use crate::pages::{self, Ladder, Run};
-use crate::valid_ticker;
+use crate::pages::{self, Ladder, Run, SetupRow};
+use crate::ui::Ctx;
+use crate::{valid_date, valid_ticker};
 use vg_core::setup::{flow_state, FlowState};
 use vg_core::technical::{adjusted_series, compute_indicators};
 use vg_db::{rows, Source};
@@ -19,35 +20,66 @@ fn latest_session(src: &mut dyn Source) -> Result<String, String> {
     one(src, "SELECT max(session_date)::text FROM trading_calendar")
 }
 
-fn setup_of(r: &Row) -> pages::Setup {
-    pages::Setup {
+fn row_of(r: &Row) -> SetupRow {
+    SetupRow {
         ticker: r.ticker.clone(),
+        arm_a: r.arm_a,
+        arm_b: r.arm_b,
+        arm_c: r.arm_c,
+        status: r.status.into(),
+        flow_state: r.flow_state.into(),
+        trend: r.trend.unwrap_or("-").into(),
         close: r.close,
-        zone: r.zone,
+        day_value: r.day_value,
         bpi3: r.bpi3,
         overlap3: r.overlap3,
+        zone: r.zone,
     }
 }
 
-fn home(src: &mut dyn Source, date: Option<&str>) -> Result<String, String> {
+fn session_of(src: &mut dyn Source, date: Option<&str>) -> Result<vg_core::Date, String> {
     let ses = match date {
         Some(d) => d.to_string(),
         None => latest_session(src)?,
     };
-    let session = parse_date(&ses)?;
+    parse_date(&ses)
+}
+
+fn home(src: &mut dyn Source, ctx: &Ctx, date: Option<&str>) -> Result<String, String> {
+    let session = session_of(src, date)?;
     let (inp, _) = load_inputs(src, session)?;
     let rows = compute_rows(&inp);
     let (a, b, c) = arm_counts(&rows);
-    Ok(pages::home(&pages::Home {
-        banner: banner(src),
-        session: fmt(session),
-        latest_price_date: one(src, "SELECT max(session_date)::text FROM price_bars")?,
-        tickers: rows.len(),
-        a,
-        b,
-        c,
-        setups: rows.iter().filter(|r| r.arm_b).map(setup_of).collect(),
-    }))
+    Ok(pages::home(
+        ctx,
+        &pages::Overview {
+            session: fmt(session),
+            latest_price_date: one(src, "SELECT max(session_date)::text FROM price_bars")?,
+            tickers: rows.len(),
+            a,
+            b,
+            c,
+            setups: rows.iter().filter(|r| r.arm_b).map(row_of).collect(),
+        },
+    ))
+}
+
+fn setups(src: &mut dyn Source, ctx: &Ctx, date: Option<&str>, arm: Option<&str>) -> Result<String, String> {
+    let session = session_of(src, date)?;
+    let (inp, _) = load_inputs(src, session)?;
+    let rows = compute_rows(&inp);
+    let arm = match arm {
+        Some("a") => "a",
+        Some("c") => "c",
+        _ => "b",
+    };
+    let mut shown: Vec<&Row> = rows
+        .iter()
+        .filter(|r| (arm == "a" && r.arm_a) || (arm == "b" && r.arm_b) || (arm == "c" && r.arm_c))
+        .collect();
+    shown.sort_by(|x, y| y.day_value.unwrap_or(0.0).total_cmp(&x.day_value.unwrap_or(0.0)));
+    let list: Vec<SetupRow> = shown.into_iter().map(row_of).collect();
+    Ok(pages::setups(ctx, &fmt(session), arm, arm_counts(&rows), &list))
 }
 
 fn ladder(src: &mut dyn Source, ticker: &str, date: &str, side: char) -> Result<Vec<Ladder>, String> {
@@ -103,12 +135,14 @@ AND s.session_date IN (SELECT session_date FROM trading_calendar WHERE session_d
 }
 
 /// None when the ticker has no row on that session.
-fn stock(src: &mut dyn Source, ticker: &str, date: Option<&str>) -> Result<Option<String>, String> {
-    let ses = match date {
-        Some(d) => d.to_string(),
-        None => latest_session(src)?,
-    };
-    let session = parse_date(&ses)?;
+fn stock(
+    src: &mut dyn Source,
+    ctx: &Ctx,
+    ticker: &str,
+    date: Option<&str>,
+    tab: Option<&str>,
+) -> Result<Option<String>, String> {
+    let session = session_of(src, date)?;
     let date = fmt(session);
     let (inp, _) = load_inputs(src, session)?;
     let all = compute_rows(&inp);
@@ -154,32 +188,44 @@ fn stock(src: &mut dyn Source, ticker: &str, date: Option<&str>) -> Result<Optio
         ]
     });
     let (flow_history, streak) = flow_history(src, ticker, &date)?;
-    Ok(Some(pages::stock(&pages::Stock {
-        banner: banner(src),
-        ticker: ticker.into(),
-        session: date.clone(),
-        liquid: r.liquid,
-        flow_state: r.flow_state.into(),
-        bpi3: r.bpi3,
-        overlap3: r.overlap3,
-        trend: r.trend.unwrap_or("-").into(),
-        squeeze_recent: r.squeeze_recent,
-        breakout: r.breakout,
-        status: r.status.into(),
-        arms: (r.arm_a, r.arm_b, r.arm_c),
-        close: r.close,
-        day_value: r.day_value,
-        zone: r.zone,
-        buyers: ladder(src, ticker, &date, 'B')?,
-        sellers: ladder(src, ticker, &date, 'S')?,
-        history,
-        indicators,
-        flow_history,
-        streak,
-    })))
+    Ok(Some(pages::stock(
+        ctx,
+        &pages::Stock {
+            ticker: ticker.into(),
+            session: date.clone(),
+            row: row_of(r),
+            liquid: r.liquid,
+            squeeze_recent: r.squeeze_recent,
+            breakout: r.breakout,
+            buyers: ladder(src, ticker, &date, 'B')?,
+            sellers: ladder(src, ticker, &date, 'S')?,
+            history,
+            indicators,
+            flow_history,
+            streak,
+        },
+        tab,
+    )))
 }
 
-fn health(src: &mut dyn Source) -> Result<String, String> {
+fn system(src: &mut dyn Source, ctx: &Ctx) -> Result<String, String> {
+    let latest = latest_session(src)?;
+    let mut counts = Vec::new();
+    for (label, table, extra) in [
+        ("price_bars", "price_bars", ""),
+        ("signal_components (bpi3)", "signal_components", " AND bpi3 IS NOT NULL"),
+        ("broker_levels", "broker_levels", ""),
+    ] {
+        let n = one(
+            src,
+            &format!("SELECT count(*) FROM {table} WHERE session_date = DATE '{latest}'{extra}"),
+        )?;
+        counts.push((format!("{label} on {latest}"), n));
+    }
+    counts.push((
+        "v2.setup_snapshot (all sessions)".into(),
+        one(src, "SELECT count(*) FROM v2.setup_snapshot")?,
+    ));
     let mut runs = Vec::new();
     for r in src
         .query("SELECT session_date::text, status, coalesce(rows_written::text,'-'), coalesce(finished_at::text, started_at::text, '-') FROM v2.recorder_runs ORDER BY run_id DESC LIMIT 12")
@@ -192,23 +238,29 @@ fn health(src: &mut dyn Source) -> Result<String, String> {
             at: r[3].clone().unwrap_or_default(),
         });
     }
-    Ok(pages::health(&pages::Health {
-        banner: banner(src),
-        latest_session: latest_session(src)?,
-        runs,
-    }))
+    Ok(pages::system(
+        ctx,
+        &pages::System {
+            latest_session: latest,
+            counts,
+            runs,
+        },
+    ))
 }
 
-fn eval(src: &mut dyn Source) -> Result<String, String> {
+fn eval(src: &mut dyn Source, ctx: &Ctx, tab: Option<&str>) -> Result<String, String> {
     let reg = std::fs::read_to_string(forward::REGISTRY).unwrap_or_default();
-    Ok(pages::eval(&pages::EvalPage {
-        banner: banner(src),
-        registry_approved: forward::registry_approved(&reg),
-        snapshots: one(src, "SELECT count(*) FROM v2.setup_snapshot")?.parse().unwrap_or(0),
-        sessions: one(src, "SELECT count(DISTINCT session_date) FROM v2.setup_snapshot")?
-            .parse()
-            .unwrap_or(0),
-    }))
+    Ok(pages::eval(
+        ctx,
+        &pages::EvalPage {
+            registry_approved: forward::registry_approved(&reg),
+            snapshots: one(src, "SELECT count(*) FROM v2.setup_snapshot")?.parse().unwrap_or(0),
+            sessions: one(src, "SELECT count(DISTINCT session_date) FROM v2.setup_snapshot")?
+                .parse()
+                .unwrap_or(0),
+        },
+        tab,
+    ))
 }
 
 fn query_param(q: &str, key: &str) -> Option<String> {
@@ -219,10 +271,6 @@ fn query_param(q: &str, key: &str) -> Option<String> {
 /// (status, body). For 301 and 302 the body is the `Location`, not HTML. Errors are logged, never shown: the page says only that it could not be built.
 pub fn route(src: &mut dyn Source, url: &str) -> (u16, String) {
     let (path, query) = url.split_once('?').unwrap_or((url, ""));
-    let date = query_param(query, "date").filter(|d| crate::valid_date(d));
-    if query_param(query, "date").is_some() && date.is_none() {
-        return (400, pages::not_found(&banner(src)));
-    }
     if path == "/go" {
         let q = query_param(query, "q").unwrap_or_default().trim().to_uppercase();
         return if valid_ticker(&q) {
@@ -231,14 +279,26 @@ pub fn route(src: &mut dyn Source, url: &str) -> (u16, String) {
             (302, "/".into())
         };
     }
+    if path == "/health" {
+        return (301, "/system".into());
+    }
+    let b = banner(src);
+    let ctx_for = |active: &'static str| Ctx { banner: &b, active };
+    let raw_date = query_param(query, "date");
+    if raw_date.as_deref().is_some_and(|d| !valid_date(d)) {
+        return (400, pages::not_found(&ctx_for("")));
+    }
+    let date = raw_date.as_deref();
+    let tab = query_param(query, "tab");
     let res = match path {
-        "/" => home(src, date.as_deref()).map(Some),
-        "/health" => health(src).map(Some),
-        "/eval" => eval(src).map(Some),
+        "/" => home(src, &ctx_for("today"), date).map(Some),
+        "/setups" => setups(src, &ctx_for("setups"), date, query_param(query, "arm").as_deref()).map(Some),
+        "/system" => system(src, &ctx_for("system")).map(Some),
+        "/eval" => eval(src, &ctx_for("eval"), tab.as_deref()).map(Some),
         p if p.starts_with("/stock/") => {
             let t = &p["/stock/".len()..];
             if valid_ticker(t) {
-                stock(src, t, date.as_deref())
+                stock(src, &ctx_for(""), t, date, tab.as_deref())
             } else {
                 Ok(None)
             }
@@ -247,17 +307,10 @@ pub fn route(src: &mut dyn Source, url: &str) -> (u16, String) {
     };
     match res {
         Ok(Some(html)) => (200, html),
-        Ok(None) => (404, pages::not_found(&banner(src))),
+        Ok(None) => (404, pages::not_found(&ctx_for(""))),
         Err(e) => {
             eprintln!("vg-web: {url}: {e}");
-            (
-                500,
-                pages::shell(
-                    "Error",
-                    &banner(src),
-                    "<p>The page could not be built; see the server log.</p>",
-                ),
-            )
+            (500, pages::error_page(&ctx_for("")))
         }
     }
 }
@@ -298,7 +351,15 @@ mod tests {
 
     #[test]
     fn pages_answer_200_with_the_banner() {
-        for u in ["/", "/health", "/eval", "/?date=2026-12-09"] {
+        for u in [
+            "/",
+            "/system",
+            "/setups",
+            "/setups?arm=a&date=2026-12-09",
+            "/eval",
+            "/eval?tab=sealed",
+            "/?date=2026-12-09",
+        ] {
             let (c, h) = get(u);
             assert_eq!(c, 200, "{u}");
             assert!(h.contains("LOCAL SANDBOX (vg_test)"), "{u}");
@@ -314,6 +375,11 @@ mod tests {
         assert_eq!(get("/stock/ZZZZ?date=2026-12-09").0, 404); // valid ticker, no row
         assert_eq!(get("/?date=bad").0, 400);
         assert_eq!(get("/stock/AVIA?date=2026-13-45").0, 400);
+    }
+
+    #[test]
+    fn old_health_address_redirects_to_system() {
+        assert_eq!(get("/health"), (301, "/system".into()));
     }
 
     #[test]
@@ -334,7 +400,7 @@ mod tests {
 
     #[test]
     fn database_errors_are_not_shown() {
-        for u in ["/", "/health", "/eval", "/stock/AVIA"] {
+        for u in ["/", "/setups", "/system", "/eval", "/stock/AVIA"] {
             let (c, h) = route(&mut Fake { fail: true }, u);
             assert_eq!(c, 500, "{u}");
             assert!(!h.contains("hunter2") && !h.contains("10.0.0.9"), "{u}");

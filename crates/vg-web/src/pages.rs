@@ -805,7 +805,8 @@ Steady: on its side on at least 70% of the sessions it traded and present on at 
     s
 }
 
-pub const SCREENER_TABS: [(&str, &str); 3] = [
+pub const SCREENER_TABS: [(&str, &str); 4] = [
+    ("setup", "Setup"),
     ("foreign", "Foreign flow"),
     ("brokers", "Broker flow"),
     ("movers", "Price movers"),
@@ -833,6 +834,16 @@ pub struct ScreenerPage {
     /// Broker flow: (stocks ranked from, rows of (ticker, net)) for foreign buying and selling, retail buying and selling.
     pub brokers: [(usize, Vec<(String, f64)>); 4],
     pub movers: Movers,
+    pub setup: Option<SetupScreen>,
+}
+
+pub struct SetupScreen {
+    pub filter: crate::setupscreen::Filter,
+    /// Stocks that traded on the session, before any filter.
+    pub n_all: usize,
+    pub counts: (usize, usize, usize),
+    /// (row, day change as a fraction).
+    pub rows: Vec<(vg_record::compute::Row, Option<f64>)>,
 }
 
 #[derive(Default)]
@@ -855,6 +866,51 @@ fn screener_form(p: &ScreenerPage) -> String {
             esc(d),
             if *d == p.session { " selected" } else { "" }
         ));
+    }
+    if let Some(x) = &p.setup {
+        let f_ = x.filter;
+        f.push_str("</select>");
+        let mut select = |name: &str, any: &str, options: &[(&str, &str)], current: &str| {
+            f.push_str(&format!(" <select name=\"{name}\">"));
+            if !any.is_empty() {
+                f.push_str(&format!("<option value=\"\">{any}</option>"));
+            }
+            for (k, l) in options {
+                f.push_str(&format!(
+                    "<option value=\"{k}\"{}>{l}</option>",
+                    if *k == current { " selected" } else { "" }
+                ));
+            }
+            f.push_str("</select>");
+        };
+        let same = |v: &[&'static str]| v.iter().map(|x| (*x, *x)).collect::<Vec<_>>();
+        select(
+            "status",
+            "Any status",
+            &same(&crate::setupscreen::STATUSES),
+            f_.status.unwrap_or(""),
+        );
+        select(
+            "state",
+            "Any flow state",
+            &same(&crate::setupscreen::STATES),
+            f_.state.unwrap_or(""),
+        );
+        select(
+            "trend",
+            "Any trend",
+            &same(&crate::setupscreen::TRENDS),
+            f_.trend.unwrap_or(""),
+        );
+        select(
+            "liquid",
+            "",
+            &[("1", "Liquid only (Rp5B)"), ("0", "All stocks")],
+            if f_.liquid { "1" } else { "0" },
+        );
+        select("sort", "", &crate::setupscreen::SORTS, f_.sort);
+        f.push_str(" <button type=\"submit\">Show</button></form>");
+        return f;
     }
     if p.tab == "movers" {
         f.push_str("</select>");
@@ -1038,6 +1094,60 @@ fn movers_body(p: &ScreenerPage) -> String {
     s
 }
 
+fn setup_body(p: &ScreenerPage, x: &SetupScreen) -> String {
+    let (a, b, c) = x.counts;
+    let mut s = format!(
+        "<p class=\"mute\">Session {}: {} of {} traded stocks pass the filters. Arms on this session: A {a}, B {b}, C {c} (<a href=\"/setups?date={0}\">zone and levels</a>). <b>Not tested</b>.</p>",
+        esc(&p.session),
+        x.rows.len(),
+        x.n_all
+    );
+    let body: Vec<Vec<Cell>> = x
+        .rows
+        .iter()
+        .map(|(r, change)| {
+            let arms: String = [(r.arm_a, "A"), (r.arm_b, "B"), (r.arm_c, "C")]
+                .iter()
+                .filter(|a| a.0)
+                .map(|a| a.1)
+                .collect::<Vec<_>>()
+                .join(" ");
+            vec![
+                Cell::link(
+                    &format!("/stock/{}?tab=evidence&date={}", r.ticker, p.session),
+                    &r.ticker,
+                ),
+                Cell::text(&grouped(r.close)),
+                Cell::pct(change.map(|v| v * 100.0)),
+                Cell::num(r.day_value.map(|v| v / 1e9), 1),
+                Cell::text(r.flow_state),
+                Cell::num(r.bpi3, 3),
+                Cell::text(&r.overlap3.map_or("-".into(), |v| v.to_string())),
+                Cell::text(r.trend.unwrap_or("-")),
+                Cell::text(r.status),
+                Cell::text(&arms),
+            ]
+        })
+        .collect();
+    s.push_str(&table(
+        &[
+            "Stock",
+            "Close",
+            "Day",
+            "Value (Rp bn)",
+            "Flow state",
+            "BPI 3",
+            "Overlap 3",
+            "Trend",
+            "Status",
+            "Arms",
+        ],
+        &body,
+    ));
+    s.push_str(&details("How to read", "<p>Flow state and BPI come from the stored broker ladder; trend from the EMAs of the adjusted close; status and arms from the frozen D rules, the same as the Setups page. UNKNOWN means a figure the rule needs is missing: no stored flow for the stock on that day, or too little price history for the indicators. Production's HAKA, tags and divergence columns are not built.</p>"));
+    s
+}
+
 pub fn screener(ctx: &Ctx, p: &ScreenerPage) -> String {
     let (t, _) = tabs(
         "/screener",
@@ -1055,6 +1165,10 @@ pub fn screener(ctx: &Ctx, p: &ScreenerPage) -> String {
             "Which stocks were bought or sold most by foreign and retail flow?",
             &s,
         );
+    }
+    if let Some(x) = &p.setup {
+        s.push_str(&setup_body(p, x));
+        return ui::page(ctx, "Screener", "Which stocks are in which setup state?", &s);
     }
     if p.tab == "movers" {
         s.push_str(&movers_body(p));

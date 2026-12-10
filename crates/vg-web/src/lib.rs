@@ -9,6 +9,7 @@ pub mod movers;
 pub mod pages;
 pub mod retail;
 pub mod screener;
+pub mod setupscreen;
 pub mod stalker;
 pub mod ui;
 

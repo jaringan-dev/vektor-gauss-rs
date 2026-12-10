@@ -37,7 +37,7 @@ Ditunda: `/running-trade` (perekam tape Python, tahap 6), `/insider`, bagian fun
 | 1 | Today `/` | pencarian, satu baris pasar, jumlah A/B/C, setup B hari ini | `price_bars`, `signal_components`, `broker_levels` | ada (v0) |
 | 2 | Setups `/setups` | daftar A/B/C per sesi: lengan, status, zona, stop, 1R/2R, keadaan trigger | sama, plus `v2.setup_snapshot` | baru (tahap U4) |
 | 3 | Stock `/stock/{t}` | tab Overview, Broker flow (inventory, grafik transaksi), Setup dan bukti, Kepemilikan (KSEI), Musiman | `price_bars`, `broker_levels`; tab lain butuh `broker_flows_full` dan KSEI | sebagian |
-| 4 | Screener `/screener` | tab Setup, Asing, Broker, Pergerakan harga | kolom asing di `price_bars`; arus broker harian | sebagian: Asing, Broker, Pergerakan harga jalan; tab Setup belum |
+| 4 | Screener `/screener` | tab Setup, Asing, Broker, Pergerakan harga | kolom asing di `price_bars`; arus broker harian | jalan lokal (empat tab) |
 | 5 | Market `/market` | tab Ringkasan, Sektor, Indeks, Kalender, Grup | `index_bars`, korporasi, sektor | jalan lokal (lima tab) |
 | 6 | Brokers `/brokers` | tab Per broker, Dominasi | `broker_flows_full`, `broker_levels` | jalan: Dominasi, Stalker, Inventory, Retail flow |
 | 7 | Evidence `/eval` | tab Forward A/B/C, Track record, Uji tepi, Stop dan target; angka return ditahan sampai minimum | `v2.setup_snapshot`; riwayat pola dari Python | sebagian (hitungan saja) |

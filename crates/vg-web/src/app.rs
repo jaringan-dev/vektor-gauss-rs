@@ -2,7 +2,7 @@
 
 use crate::pages::{self, Ladder, Run, SetupRow};
 use crate::ui::Ctx;
-use crate::{brokers, inventory, market, movers, retail, screener, stalker};
+use crate::{brokers, inventory, market, movers, retail, screener, setupscreen, stalker};
 use crate::{valid_date, valid_ticker};
 use vg_core::setup::{flow_state, FlowState};
 use vg_core::technical::{adjusted_series, compute_indicators};
@@ -670,6 +670,7 @@ fn screener_view(src: &mut dyn Source, ctx: &Ctx, date: Option<&str>, query: &st
         n_sell: 0,
         brokers: Default::default(),
         movers: Default::default(),
+        setup: None,
     };
     if tab == "movers" {
         page.movers = pages::Movers {
@@ -682,6 +683,32 @@ fn screener_view(src: &mut dyn Source, ctx: &Ctx, date: Option<&str>, query: &st
     let Some(session) = session else {
         return Ok(pages::screener(ctx, &page));
     };
+    if tab == "setup" {
+        page.days = vec![session.clone()];
+        let filter = setupscreen::Filter::parse(
+            q("status").as_deref(),
+            q("state").as_deref(),
+            q("trend").as_deref(),
+            q("liquid").as_deref(),
+            q("sort").as_deref(),
+        );
+        let (inp, _) = load_inputs(src, parse_date(&session)?)?;
+        let rows = compute_rows(&inp);
+        let changes: std::collections::BTreeMap<String, f64> = session_stocks(src, &session)?
+            .into_iter()
+            .filter_map(|s| s.change().map(|c| (s.ticker, c)))
+            .collect();
+        page.setup = Some(pages::SetupScreen {
+            filter,
+            n_all: rows.len(),
+            counts: arm_counts(&rows),
+            rows: setupscreen::apply(&rows, &filter, &changes)
+                .into_iter()
+                .map(|r| (r.clone(), changes.get(&r.ticker).copied()))
+                .collect(),
+        });
+        return Ok(pages::screener(ctx, &page));
+    }
     if tab == "movers" {
         page.days = vec![session.clone()];
         let stocks = session_stocks(src, &session)?;

@@ -237,3 +237,7 @@ Keduanya deskriptif: **Not tested** sebagai sinyal.
 **Paritas dengan Python** pada data lokal: urutan dan nilai indeks (46), titik rotasi sektor (300 baris pada 18 kombinasi), ringkasan grup (8), acara kalender (3 bulan), daftar libur, daftar saham tidak diperdagangkan. **Arus asing** dihitung dari `price_bars` (rumus `nff_idr`) karena `signal_components` lokal hanya berisi `bpi3`; dibandingkan dengan `signal_components` produksi 2026-12-09 (baca-saja): total pasar, saham likuid, 5 sesi, dan dua daftar 8 saham sama.
 
 **Tidak dibuat:** watchlist pribadi; kolom kuadran, konsistensi asing, tag, dan batas arus broker di daftar arus; grafik interaktif indeks.
+
+## 2026-12-10: Screener, tab Setup
+
+`/screener?tab=setup` (tab bawaan): semua saham yang diperdagangkan pada sesi dengan harga, nilai, keadaan flow, BPI, overlap, trend, status setup dan lengan, dengan filter status, flow, trend, likuiditas (bawaan: hanya nilai minimal Rp5M) dan urutan. Angkanya dari `compute_rows` yang sama dengan `/setups` (`crates/vg-web/src/setupscreen.rs`, 2 tes). Dicek pada 4 sesi: himpunan lengan A, B, C sama dengan `/setups`, status PRIME sama dengan lengan B. Kolom HAKA, tag, dan divergensi produksi belum dibuat. Tidak ada padanan produksi untuk dibandingkan.

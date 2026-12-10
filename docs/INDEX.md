@@ -37,6 +37,7 @@ Cara mengambil informasi proyek: jangan membaca semua dokumen, cari potongan yan
 | [RUST-DESIGN](spec/RUST-DESIGN.md) | spec | current | Arsitektur crate, data, urutan kerja, risiko, hasil tahap 0 |
 | [PRODUCTION-SPEC](spec/PRODUCTION-SPEC.md) | spec | current | Spesifikasi produksi Python selama masa transisi |
 | [PAGES-PLAN](spec/PAGES-PLAN.md) | spec | draft | Peta 8 halaman dari 25 halaman produksi, tumpang tindih, sistem tampilan |
+| [V1-DATA](spec/V1-DATA.md) | spec | current | Data sumber v1 yang diekspor: 34 tabel, rentang, keterbatasan, berkas mentah |
 | [GAP-MATRIX](spec/GAP-MATRIX.md) | spec | historical | Matriks kesenjangan draf lama dan kode |
 | [FREQUENCY-ABC](studies/FREQUENCY-ABC.md) | study | current | Frekuensi lengan A/B/C, laju forward, asal data backfill |
 | [BROKER-LEVELS-2023-2024](studies/BROKER-LEVELS-2023-2024.md) | study | current | Cakupan tangga broker, sebaran `bpi3` |

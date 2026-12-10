@@ -10,7 +10,7 @@ returns, paper trades, run logs, ...) are NOT exported: they are recomputed by v
 """
 import argparse, gzip, hashlib, os, subprocess, sys, time
 
-SSH = ["ssh", "-i", os.path.expanduser("~/.ssh/vg_helipod"), "-o", "IdentitiesOnly=yes", "-o", "BatchMode=yes", "ubuntu@vektorgauss.biz.id"]
+SSH = ["ssh", "-i", os.path.expanduser("~/.ssh/vg_helipod"), "-o", "IdentitiesOnly=yes", "-o", "BatchMode=yes", "-o", "ServerAliveInterval=30", "-o", "ServerAliveCountMax=20", "ubuntu@vektorgauss.biz.id"]
 PSQL = "sudo -n -u postgres psql -X -q -At -v ON_ERROR_STOP=1 -d vektorgauss"
 
 # table -> source. arjum = the paid feed (stock.arjum.com, X-API-Key), idx = idx.co.id, ksei = KSEI files (directly or through the IDX publication).
@@ -42,7 +42,7 @@ def run(sql_text, sink):
 
 
 def export(table, out):
-    pre = "BEGIN TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY;\nSET LOCAL ROLE vg_ro;\nSET LOCAL statement_timeout = '1800s';\n"
+    pre = "BEGIN TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY;\nSET LOCAL ROLE vg_ro;\nSET LOCAL statement_timeout = '8h';  -- the VPS disk reads ~1.5 MB/s in total; a 30 min limit cut the big tables (10 Dec 2026)\n"
     schema = []
     run(pre + f"SELECT column_name || E'\\t' || data_type FROM information_schema.columns WHERE table_schema='public' AND table_name='{table}' ORDER BY ordinal_position;\nROLLBACK;\n",
         lambda c: schema.append(c))
@@ -62,8 +62,10 @@ def export(table, out):
                 state["rows_expected"] = int(first[6:])
             state["lines"] += chunk.count(b"\n")
             gz.write(chunk)
-        run(pre + f"SELECT '#rows ' || count(*) FROM {table};\nCOPY {table} TO STDOUT;\nROLLBACK;\n", sink)
-        gz.close()
+        try:
+            run(pre + f"SELECT '#rows ' || count(*) FROM {table};\nCOPY {table} TO STDOUT;\nROLLBACK;\n", sink)
+        finally:
+            gz.close()
     if state["lines"] != state["rows_expected"]:
         raise RuntimeError(f"{table}: received {state['lines']} lines, expected {state['rows_expected']} rows")
     final = f"{out}/{table}.tsv.gz"
@@ -90,7 +92,8 @@ def main():
     if os.path.exists(manifest):
         for line in open(manifest):
             f = line.rstrip("\n").split("\t")
-            done[f[0]] = f
+            if f[0] != "table":  # the header line
+                done[f[0]] = f
     for t in want:
         t0 = time.time()
         try:

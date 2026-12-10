@@ -36,7 +36,7 @@ Per 2026-12-10, **tahap 4 (perekam harian) selesai** dan pendaftaran pertanyaan 
 
 Urut menurut mendesaknya:
 
-1. **Konfirmasi: pengambilan IDX tetap Python** (Rust diblok Cloudflare, tahap 0b) dan produksi Python terus berjalan sebagai sumber data. Perekam v2 bergantung pada ini. Terkait: keputusan kuota feed arjum (paket berakhir sekitar 2026-12-17).
+1. **Konfirmasi: pengambilan IDX tetap Python** (Rust diblok Cloudflare, tahap 0b) dan produksi Python terus berjalan sebagai sumber data. Perekam v2 bergantung pada ini. Terkait: keputusan kuota feed arjum (paket berakhir sekitar 2027-01-02).
 2. **Pilih akses `vg-web` di VPS** ([D-022](DECISIONS.md#d-022-akses-ke-vg-web-di-vps-usulan-menunggu-keputusan-pemilik), usulan A: terowongan ssh). Tanpa keputusan, `vg-web` tetap lokal.
 3. Pemeriksaan pagi otomatis (peringatan bila hari terlewat)? Sekarang manual. Bentuk peringatan perlu dipilih (email, atau berkas penanda).
 4. Syarat 300 sinyal untuk uji forward: pada laju B sekitar 0,33 sampai 0,42 per hari itu butuh sekitar 2,9 sampai 3,7 tahun (estimasi). Terima, turunkan, atau ubah.
@@ -44,7 +44,7 @@ Urut menurut mendesaknya:
 
 ## Tenggat
 
-- **2026-12-09:** keputusan kuota feed arjum; paket berakhir sekitar 2026-12-17. Menentukan apakah data harian terus masuk.
+- **Sebelum 2027-01-02:** keputusan kuota feed arjum. Paket Supporter berakhir sekitar tanggal itu (dashboard 2026-12-10: 23 hari lagi); sesudahnya kuota turun dari 61.000 ke 1.000 panggilan per hari, di bawah pemakaian hari kerja sekarang (sekitar 1.500 sampai 3.200). Menentukan apakah data harian terus masuk.
 - **2027-02-15 dan 2027-03-01:** evaluasi forward register produksi (v1); produksi Python tidak diubah sebelum itu.
 - Tahap 7 (penggantian Python oleh Rust) paling cepat sesudah 2027-03-01.
 

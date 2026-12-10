@@ -273,3 +273,9 @@ Pemeriksaan dilakukan malam ini, bukan pagi 2026-12-11 seperti rencana: rekaman 
 ## 2026-12-10: FORWARD-QUESTIONS-1 disetujui pemilik
 
 Sebelum disetujui, satu pertentangan dibetulkan: draf menyebut sesi forward pertama 2026-12-09, sedangkan FREEZE-1 menyebut forward mulai sesudah tanggal itu. Berlaku **2026-12-10**. `vg-record eval`, `sql/forward_export.sql`, dan halaman Evidence kini mengabaikan rekaman 2026-12-09 (tetap tersimpan; A 23, B 0). Belum ada hasil return forward yang dilihat. Tiga pertanyaan, ukuran, dan aturan melihat hasil tidak diubah.
+
+## 2026-12-10: tanggal akhir paket feed arjum dibetulkan
+
+Dashboard pemakaian (dibaca 2026-12-10, sudah login pemilik): paket Supporter berakhir dalam 23 hari, sekitar **2027-01-02**, bukan sekitar 2026-12-17 seperti yang tertulis sebelumnya. Kuota 61.000 per hari (1.000 gratis + 60.000 paket), hari itu terpakai 1.498, bulan berjalan 82.736. Sesudah berakhir: 1.000 per hari.
+
+Pemakaian hari kerja pada ekspor `feed_call_log`: sekitar 1.500 sampai 3.200, satu lonjakan 69.406 (2026-12-03). Apakah 1.000 panggilan cukup untuk lengan A/B/C saja belum diperiksa.

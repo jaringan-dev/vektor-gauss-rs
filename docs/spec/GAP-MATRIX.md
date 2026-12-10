@@ -3,7 +3,7 @@ id: spec-gap-matrix
 title: "Vektor Gauss Versi 2: matriks kesenjangan dokumen vs kode"
 type: spec
 status: historical
-updated: 2026-12-09
+updated: 2026-12-10
 stage: "0"
 tags: [gap matrix, old drafts, docx]
 aliases: [V2-GAP-MATRIX.md]
@@ -185,5 +185,5 @@ UI (repo `vektor-gauss-idx`, dengan test, deploy hanya dengan izin):
 Rinciannya di `docs/spec/PRODUCTION-SPEC.md`. Sesudah keputusan itu `pytest` dijalankan dari klon sekali pakai: 3.782 lulus,
 1 dilewati.
 
-Di luar v2: perpanjangan paket arjum (berakhir sekitar 17 Des) masih harus dilakukan pemilik; keputusan di atas hanya
+Di luar v2: perpanjangan paket arjum (berakhir sekitar 2 Jan 2027; dikoreksi 2026-12-10 dari dashboard, semula tertulis 17 Des) masih harus dilakukan pemilik; keputusan di atas hanya
 asumsi untuk dokumen ini (`AGENDA-VPS.md` butir 14).

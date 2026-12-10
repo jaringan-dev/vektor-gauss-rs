@@ -3,6 +3,7 @@
 
 pub mod app;
 pub mod pages;
+pub mod ui;
 
 /// HTML-escape text for element content and quoted attributes.
 pub fn esc(s: &str) -> String {

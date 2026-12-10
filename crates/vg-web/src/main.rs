@@ -29,6 +29,16 @@ fn main() {
             Ok(mut src) => route(&mut src, req.url()),
             Err(e) => (503, format!("database unavailable: {}", vg_web::esc(&e.to_string()))),
         };
+        if code == 301 || code == 302 {
+            let loc = tiny_http::Header::from_bytes(&b"Location"[..], html.as_bytes())
+                .expect("path made of validated characters");
+            let _ = req.respond(
+                tiny_http::Response::from_string("")
+                    .with_status_code(code)
+                    .with_header(loc),
+            );
+            continue;
+        }
         let ct = tiny_http::Header::from_bytes(&b"Content-Type"[..], &b"text/html; charset=utf-8"[..])
             .expect("static header");
         let _ = req.respond(

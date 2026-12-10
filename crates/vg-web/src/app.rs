@@ -216,12 +216,20 @@ fn query_param(q: &str, key: &str) -> Option<String> {
         .find_map(|kv| kv.strip_prefix(key)?.strip_prefix('=').map(str::to_string))
 }
 
-/// (status, html). Errors are logged, never shown: the page says only that it could not be built.
+/// (status, body). For 301 and 302 the body is the `Location`, not HTML. Errors are logged, never shown: the page says only that it could not be built.
 pub fn route(src: &mut dyn Source, url: &str) -> (u16, String) {
     let (path, query) = url.split_once('?').unwrap_or((url, ""));
     let date = query_param(query, "date").filter(|d| crate::valid_date(d));
     if query_param(query, "date").is_some() && date.is_none() {
         return (400, pages::not_found(&banner(src)));
+    }
+    if path == "/go" {
+        let q = query_param(query, "q").unwrap_or_default().trim().to_uppercase();
+        return if valid_ticker(&q) {
+            (302, format!("/stock/{q}"))
+        } else {
+            (302, "/".into())
+        };
     }
     let res = match path {
         "/" => home(src, date.as_deref()).map(Some),
@@ -309,10 +317,19 @@ mod tests {
     }
 
     #[test]
+    fn search_box_redirects_only_to_valid_tickers() {
+        assert_eq!(get("/go?q=avia"), (302, "/stock/AVIA".into()));
+        assert_eq!(get("/go?q=%20bbca"), (302, "/".into())); // encoded text is not decoded: safest answer is home
+        assert_eq!(get("/go?q=%3Cscript%3E"), (302, "/".into()));
+        assert_eq!(get("/go?q=A;DROP"), (302, "/".into()));
+        assert_eq!(get("/go"), (302, "/".into()));
+    }
+
+    #[test]
     fn eval_page_has_no_returns() {
         let (_, h) = get("/eval");
         assert!(h.contains("Returns withheld"));
-        assert!(!h.contains('%'));
+        assert!(!crate::ui::visible(&h).contains('%'));
     }
 
     #[test]

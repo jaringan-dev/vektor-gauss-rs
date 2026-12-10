@@ -97,17 +97,15 @@ fn zone(z: Option<(f64, f64, f64, f64)>) -> String {
     })
 }
 
+/// Wraps a body in the shared layout. The nav entry is derived from the title until the pages are rebuilt on `ui` components.
 pub fn shell(title: &str, banner: &str, body: &str) -> String {
-    format!(
-        "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>{t} - Vektor Gauss v2 (local)</title>\
-<style>body{{font:14px/1.4 sans-serif;margin:0;color:#222}}main{{max-width:960px;margin:0 auto;padding:12px}}\
-.banner{{background:#a33;color:#fff;padding:6px 12px;font-weight:bold}}nav a{{margin-right:12px}}table{{border-collapse:collapse}}\
-td,th{{border-bottom:1px solid #ddd;padding:3px 10px;text-align:right}}td:first-child,th:first-child{{text-align:left}}\
-.note{{color:#666}}</style></head><body><div class=\"banner\">{bn}</div><main><nav><a href=\"/\">Today</a><a href=\"/eval\">Evaluation</a><a href=\"/health\">Health</a></nav>\
-<h1>{t}</h1>{body}<p class=\"note\">Not tested: every figure here is a description of recorded state, not evidence of an edge. Read-only; no trade advice.</p></main></body></html>",
-        t = esc(title),
-        bn = esc(banner),
-    )
+    let active = match title {
+        "Today" => "today",
+        "Evaluation" => "eval",
+        "Health" => "system",
+        _ => "",
+    };
+    crate::ui::page(&crate::ui::Ctx { banner, active }, title, "", body)
 }
 
 pub fn home(h: &Home) -> String {
@@ -328,7 +326,7 @@ mod tests {
         });
         assert!(html.contains("Returns withheld"));
         assert!(html.contains("LOCAL SANDBOX"));
-        assert!(!html.contains('%'));
+        assert!(!crate::ui::visible(&html).contains('%'));
     }
 
     #[test]

@@ -4,6 +4,7 @@
 pub mod app;
 pub mod brokers;
 pub mod inventory;
+pub mod movers;
 pub mod pages;
 pub mod screener;
 pub mod stalker;

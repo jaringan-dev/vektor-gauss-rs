@@ -2,7 +2,7 @@
 
 use crate::pages::{self, Ladder, Run, SetupRow};
 use crate::ui::Ctx;
-use crate::{brokers, inventory, screener, stalker};
+use crate::{brokers, inventory, movers, screener, stalker};
 use crate::{valid_date, valid_ticker};
 use vg_core::setup::{flow_state, FlowState};
 use vg_core::technical::{adjusted_series, compute_indicators};
@@ -582,10 +582,31 @@ fn screener_view(src: &mut dyn Source, ctx: &Ctx, date: Option<&str>, query: &st
         n_buy: 0,
         n_sell: 0,
         brokers: Default::default(),
+        movers: Default::default(),
     };
+    if tab == "movers" {
+        page.movers = pages::Movers {
+            board: movers::valid_board(q("board").as_deref()),
+            liquid: q("liquid").as_deref() == Some("1"),
+            regular: q("reg").as_deref() == Some("1"),
+            ..Default::default()
+        };
+    }
     let Some(session) = session else {
         return Ok(pages::screener(ctx, &page));
     };
+    if tab == "movers" {
+        page.days = vec![session.clone()];
+        let stocks = session_stocks(src, &session)?;
+        let m = &mut page.movers;
+        m.n_stocks = stocks.len();
+        m.rows = movers::rank(&stocks, m.board, m.liquid, m.regular, movers::LIMIT);
+        m.leaders = movers::BOARDS
+            .iter()
+            .map(|b| movers::rank(&stocks, b.0, m.liquid, m.regular, movers::PREVIEW))
+            .collect();
+        return Ok(pages::screener(ctx, &page));
+    }
     // the sessions the horizon covers: the session itself, or the WINDOW exchange sessions before it
     let mut days: Vec<String> = if horizon == "1d" {
         vec![session.clone()]
@@ -689,6 +710,33 @@ WHERE session_date IN ({list}, DATE '{session}')"
     Ok(pages::screener(ctx, &page))
 }
 
+/// Every stock with a close on the session. `session` comes from the database's own session list.
+fn session_stocks(src: &mut dyn Source, session: &str) -> Result<Vec<movers::Stock>, String> {
+    let mut out = Vec::new();
+    for r in src
+        .query(&format!(
+            "SELECT ticker, close::float8, prev::float8, volume::float8, value::float8, frequency::float8, nonreg_volume::float8, \
+nonreg_value::float8, nonreg_frequency::float8, listed_shares::float8 FROM price_bars WHERE session_date = DATE '{session}' AND close IS NOT NULL"
+        ))
+        .map_err(err)?
+    {
+        let o = |i: usize| rows::f64_opt(&r[i]).map_err(err);
+        out.push(movers::Stock {
+            ticker: rows::text(&r[0]).map_err(err)?,
+            close: o(1)?,
+            prev: o(2)?,
+            volume: o(3)?,
+            value: o(4)?,
+            freq: o(5)?,
+            nonreg_volume: o(6)?,
+            nonreg_value: o(7)?,
+            nonreg_freq: o(8)?,
+            listed_shares: o(9)?,
+        });
+    }
+    Ok(out)
+}
+
 fn system(src: &mut dyn Source, ctx: &Ctx) -> Result<String, String> {
     let latest = latest_session(src)?;
     let mut counts = Vec::new();
@@ -762,6 +810,9 @@ pub fn route(src: &mut dyn Source, url: &str) -> (u16, String) {
     }
     if path == "/health" {
         return (301, "/system".into());
+    }
+    if path == "/movers" {
+        return (301, "/screener?tab=movers".into());
     }
     let b = banner(src);
     let ctx_for = |active: &'static str| Ctx { banner: &b, active };
@@ -863,6 +914,7 @@ mod tests {
     #[test]
     fn old_health_address_redirects_to_system() {
         assert_eq!(get("/health"), (301, "/system".into()));
+        assert_eq!(get("/movers"), (301, "/screener?tab=movers".into()));
     }
 
     #[test]

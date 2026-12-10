@@ -701,7 +701,11 @@ Steady: on its side on at least 70% of the sessions it traded and present on at 
     s
 }
 
-pub const SCREENER_TABS: [(&str, &str); 2] = [("foreign", "Foreign flow"), ("brokers", "Broker flow")];
+pub const SCREENER_TABS: [(&str, &str); 3] = [
+    ("foreign", "Foreign flow"),
+    ("brokers", "Broker flow"),
+    ("movers", "Price movers"),
+];
 
 pub fn screener_tab(raw: Option<&str>) -> &'static str {
     SCREENER_TABS
@@ -724,6 +728,19 @@ pub struct ScreenerPage {
     pub n_sell: usize,
     /// Broker flow: (stocks ranked from, rows of (ticker, net)) for foreign buying and selling, retail buying and selling.
     pub brokers: [(usize, Vec<(String, f64)>); 4],
+    pub movers: Movers,
+}
+
+#[derive(Default)]
+pub struct Movers {
+    pub board: &'static str,
+    pub liquid: bool,
+    pub regular: bool,
+    /// Stocks with a close on the session.
+    pub n_stocks: usize,
+    pub rows: Vec<crate::movers::Ranked>,
+    /// Per board, its first few stocks under the same switches.
+    pub leaders: Vec<Vec<crate::movers::Ranked>>,
 }
 
 fn screener_form(p: &ScreenerPage) -> String {
@@ -734,6 +751,20 @@ fn screener_form(p: &ScreenerPage) -> String {
             esc(d),
             if *d == p.session { " selected" } else { "" }
         ));
+    }
+    if p.tab == "movers" {
+        f.push_str("</select>");
+        f.push_str(&format!(
+            "<input type=\"hidden\" name=\"board\" value=\"{}\">",
+            p.movers.board
+        ));
+        for (name, on) in [("liquid", p.movers.liquid), ("reg", p.movers.regular)] {
+            if on {
+                f.push_str(&format!("<input type=\"hidden\" name=\"{name}\" value=\"1\">"));
+            }
+        }
+        f.push_str(" <button type=\"submit\">Show</button></form>");
+        return f;
     }
     f.push_str("</select> <select name=\"h\">");
     for (k, l) in [("1d", "The session itself"), ("5d", "5 sessions before it")] {
@@ -779,6 +810,130 @@ fn broker_list(title: &str, total: usize, rows: &[(String, f64)]) -> String {
     )
 }
 
+fn grouped(v: Option<f64>) -> String {
+    let Some(v) = v else { return "-".into() };
+    let digits = format!("{:.0}", v.abs());
+    let mut out = String::new();
+    for (i, c) in digits.chars().enumerate() {
+        if i > 0 && (digits.len() - i) % 3 == 0 {
+            out.push(',');
+        }
+        out.push(c);
+    }
+    if v < 0.0 {
+        format!("-{out}")
+    } else {
+        out
+    }
+}
+
+fn movers_href(p: &ScreenerPage, board: &str, liquid: bool, regular: bool) -> String {
+    let mut h = format!("/screener?tab=movers&date={}&board={board}", p.session);
+    if liquid {
+        h.push_str("&liquid=1");
+    }
+    if regular {
+        h.push_str("&reg=1");
+    }
+    h
+}
+
+fn movers_body(p: &ScreenerPage) -> String {
+    let m = &p.movers;
+    let chip = |href: String, label: &str, on: bool| {
+        format!(
+            "<a href=\"{}\"{}>{}</a>",
+            esc(&href),
+            if on { " class=\"on\"" } else { "" },
+            esc(label)
+        )
+    };
+    let mut s = String::from("<div class=\"tabs\">");
+    for (k, l) in crate::movers::BOARDS {
+        s.push_str(&chip(movers_href(p, k, m.liquid, m.regular), l, k == m.board));
+    }
+    s.push_str("</div><div class=\"tabs\">");
+    s.push_str(&chip(
+        movers_href(p, m.board, !m.liquid, m.regular),
+        "Liquid only",
+        m.liquid,
+    ));
+    s.push_str(&chip(
+        movers_href(p, m.board, m.liquid, !m.regular),
+        "Regular board only",
+        m.regular,
+    ));
+    s.push_str("</div>");
+    s.push_str(&format!(
+        "<p class=\"mute\">Session {}: {} stocks with a close. End of day, not live.</p>",
+        esc(&p.session),
+        m.n_stocks
+    ));
+    let leaders: Vec<Vec<Cell>> = crate::movers::BOARDS
+        .iter()
+        .zip(&m.leaders)
+        .map(|((k, l), top)| {
+            let mut row = vec![Cell::link(&movers_href(p, k, m.liquid, m.regular), l)];
+            for i in 0..crate::movers::PREVIEW {
+                row.push(top.get(i).map_or(Cell::text("-"), |r| {
+                    Cell::link(&format!("/stock/{}", r.stock.ticker), &r.stock.ticker)
+                }));
+            }
+            row
+        })
+        .collect();
+    s.push_str("<h2>Leaders of every ranking</h2>");
+    s.push_str(&table(&["Ranking", "1", "2", "3"], &leaders));
+    let body: Vec<Vec<Cell>> = m
+        .rows
+        .iter()
+        .enumerate()
+        .map(|(i, r)| {
+            let cap = r.stock.market_cap();
+            let turn = match (r.traded.value, cap) {
+                (Some(v), Some(c)) => Some(v / c * 100.0),
+                _ => None,
+            };
+            vec![
+                Cell::num(Some((i + 1) as f64), 0),
+                Cell::link(&format!("/stock/{}", r.stock.ticker), &r.stock.ticker),
+                Cell::text(&grouped(r.stock.close)),
+                Cell::pct(r.stock.change().map(|c| c * 100.0)),
+                Cell::num(r.traded.value.map(|v| v / 1e9), 2),
+                Cell::text(&grouped(r.traded.volume.map(|v| v / 100.0))),
+                Cell::text(&grouped(r.traded.freq)),
+                Cell::text(&grouped(cap.map(|c| c / 1e9))),
+                Cell::num(turn, 2),
+            ]
+        })
+        .collect();
+    let label = crate::movers::BOARDS
+        .iter()
+        .find(|b| b.0 == m.board)
+        .map_or("", |b| b.1);
+    s.push_str(&format!("<h2>{}</h2>", esc(label)));
+    if body.is_empty() {
+        s.push_str("<p class=\"mute\">No stock qualifies for this ranking on this session.</p>");
+    } else {
+        s.push_str(&table(
+            &[
+                "#",
+                "Stock",
+                "Price",
+                "Change",
+                "Value (Rp bn)",
+                "Volume (lots)",
+                "Frequency",
+                "Market cap (Rp bn)",
+                "Turnover %",
+            ],
+            &body,
+        ));
+    }
+    s.push_str(&details("How to read", "<p>A plain sort of the day's numbers from the IDX stock summary, not a pattern or a score: <b>Not tested</b> as a signal. Liquid only keeps stocks that traded more than Rp5B that day. Regular board only takes the negotiated and cash board off value, volume and frequency. Market cap is close times listed shares; turnover is value traded divided by market cap.</p>"));
+    s
+}
+
 pub fn screener(ctx: &Ctx, p: &ScreenerPage) -> String {
     let (t, _) = tabs(
         "/screener",
@@ -796,6 +951,10 @@ pub fn screener(ctx: &Ctx, p: &ScreenerPage) -> String {
             "Which stocks were bought or sold most by foreign and retail flow?",
             &s,
         );
+    }
+    if p.tab == "movers" {
+        s.push_str(&movers_body(p));
+        return ui::page(ctx, "Screener", "What moved the most?", &s);
     }
     s.push_str(&format!(
         "<p class=\"mute\">Window: {} to {} ({} sessions). Session {}.</p>",

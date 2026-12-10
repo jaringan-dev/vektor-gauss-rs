@@ -221,3 +221,7 @@ Keduanya deskriptif: **Not tested** sebagai sinyal.
 **Ekspor v1:** `local/export_v1.py` mengekspor tabel sumber (arjum, IDX, KSEI) penuh (`SELECT *`) dari VPS dalam transaksi `READ ONLY` role `vg_ro` ke `~/vg-data/v1` (di luar git) dengan skema, jumlah baris yang diperiksa terhadap `count(*)` di transaksi yang sama, dan checksum. `local/vg load-v1 TABLE` memuat satu tabel ke database lokal; `price_bars` dimuat ulang penuh (1.420.355 baris, dari 2020-01-02, kolom asing dan `nonreg_*` kini terisi).
 
 **Ekspor selesai (21:53 WIB):** 34 dari 34 tabel, 38.566.682 baris, checksum cocok. `broker_flows_full` sempat gagal sekali (koneksi ke VPS terputus) dan diulang; ssh kini memakai keepalive. Empat ekspor tabel besar sebelumnya gagal karena batas `statement_timeout` 30 menit (kesalahan saya), dinaikkan ke 8 jam. Berkas mentah 13 GB disalin dan diperiksa terhadap `raw_artifacts`. Inventaris: [V1-DATA](spec/V1-DATA.md).
+
+## 2026-12-10: Screener, tab Price movers
+
+`/screener?tab=movers`: lima papan (gainer, loser, value, volume, frequency), 20 teratas, tiga pemimpin tiap papan, saklar "Liquid only" (nilai di atas Rp5M) dan "Regular board only"; aturan dari `movers.py` produksi (`crates/vg-web/src/movers.rs`, 4 tes). `/movers` dialihkan (301). **Paritas dengan Python:** fungsi `rank` produksi dijalankan pada data lokal; urutan saham sama persis pada 100 kombinasi (5 sesi, 5 papan, 4 saklar). Yang diperiksa urutan saham, bukan format angka. Blok "From the data feed" produksi (market cap dan daftar milik feed) tidak dibuat.

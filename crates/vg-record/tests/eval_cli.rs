@@ -13,20 +13,27 @@ fn tmp(name: &str) -> PathBuf {
     d
 }
 
-/// 8 sessions, one liquid ticker with a recorded B signal on the first day; prices are flat so every outcome is defined.
+/// The unforwarded 2026-12-09 and 8 sessions from the first forward one, one liquid ticker with a recorded B signal on 12-09 (ignored) and on
+/// 12-10 (counted); prices are flat so every outcome is defined.
 fn export() -> String {
     let mut s = String::from("#cal\n");
-    for d in 1..=8 {
+    for d in 9..=17 {
         s.push_str(&format!("2026-12-{d:02}\n"));
     }
     s.push_str("#price\n");
-    for d in 1..=8 {
+    for d in 9..=17 {
         // date, ticker, close, prev, high, low, volume, value, tier
         s.push_str(&format!(
             "2026-12-{d:02}\tABCD\t1000\t1000\t1010\t990\t1000000\t1000000000\t0\n"
         ));
     }
-    s.push_str("#snap\n2026-12-01\tABCD\tt\tACCUMULATING\tt\tt\tt\t990\t1000\t995\t950\n#end\n");
+    s.push_str("#snap\n");
+    for d in ["09", "10"] {
+        s.push_str(&format!(
+            "2026-12-{d}\tABCD\tt\tACCUMULATING\tt\tt\tt\t990\t1000\t995\t950\n"
+        ));
+    }
+    s.push_str("#end\n");
     s
 }
 

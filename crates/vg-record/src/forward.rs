@@ -13,6 +13,9 @@ use crate::export::{self, Export};
 /// Pre-registration of the forward questions; forward results are refused until it carries the owner's approval line.
 pub const REGISTRY: &str = "docs/registry/FORWARD-QUESTIONS-1.md";
 
+/// First session that counts as forward (FREEZE-1: after 2026-12-09, whose data existed at the freeze). Earlier records are kept, not counted.
+pub const FIRST_SESSION: &str = "2026-12-10";
+
 /// True when the text has a line `Disetujui pemilik: <date>` (a line with no digit, such as `(menunggu persetujuan)`, does not count).
 pub fn registry_approved(text: &str) -> bool {
     text.lines()
@@ -37,7 +40,8 @@ pub fn analyse(e: &Export) -> Forward {
     let market = Market::new(&e.cal, &e.bars);
     let mut f = Forward::default();
     let mut by_day: BTreeMap<Date, Vec<&export::SnapRow>> = BTreeMap::new();
-    for r in &e.snap {
+    let first = export::parse_date(FIRST_SESSION).expect("a fixed date");
+    for r in e.snap.iter().filter(|r| r.session >= first) {
         by_day.entry(r.session).or_default().push(r);
     }
     let mut later: BTreeMap<&str, BTreeMap<Date, FlowState>> = BTreeMap::new();

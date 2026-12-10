@@ -269,3 +269,7 @@ Pada 250 hari, hanya Signals yang bertanda (83 partial, 13 gap): dinilai terhada
 Dicek 23:20 WIB (baca-saja). Sesi 2026-12-10: `ok` pada percobaan pertama 20:00 WIB, 830 baris, semua `forward`, A 18, B 0, C 2. Sesi 2026-12-09: 834 baris, A 23, B 0, C 0, ditulis 2026-12-10 00:15. Daftar sesi tanpa catatan forward kosong. Pada 23:20, close, nilai, bpi3, dan overlap3 di tabel produksi masih sama dengan rekaman untuk 830 saham. Timer aktif tiap 15 menit.
 
 Pemeriksaan dilakukan malam ini, bukan pagi 2026-12-11 seperti rencana: rekaman sudah ada dan label `forward` ditetapkan database saat ditulis. Dengan itu syarat tahap 4 (sinyal dicatat pada harinya) terpenuhi.
+
+## 2026-12-10: FORWARD-QUESTIONS-1 disetujui pemilik
+
+Sebelum disetujui, satu pertentangan dibetulkan: draf menyebut sesi forward pertama 2026-12-09, sedangkan FREEZE-1 menyebut forward mulai sesudah tanggal itu. Berlaku **2026-12-10**. `vg-record eval`, `sql/forward_export.sql`, dan halaman Evidence kini mengabaikan rekaman 2026-12-09 (tetap tersimpan; A 23, B 0). Belum ada hasil return forward yang dilihat. Tiga pertanyaan, ukuran, dan aturan melihat hasil tidak diubah.

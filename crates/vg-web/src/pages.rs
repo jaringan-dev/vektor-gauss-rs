@@ -1688,7 +1688,11 @@ Pre-registration (FORWARD-QUESTIONS-1): <b>{}</b>.</p><p>These counts come from 
         .map(|r| {
             vec![
                 Cell::link(&format!("/setups?date={}", r.session), &r.session),
-                Cell::text(&r.evidence),
+                Cell::text(&if r.session.as_str() < vg_record::forward::FIRST_SESSION {
+                    format!("{} (before the registered start, not counted)", r.evidence)
+                } else {
+                    r.evidence.clone()
+                }),
                 Cell::text(&r.tickers.to_string()),
                 Cell::text(&r.a.to_string()),
                 Cell::text(&r.b.to_string()),
@@ -1700,9 +1704,9 @@ Pre-registration (FORWARD-QUESTIONS-1): <b>{}</b>.</p><p>These counts come from 
     s.push_str(&table(&["Session", "Label", "Stocks", "A", "B", "C"], &rows));
     s.push_str(&details(
         "How to read",
-        "<p>A: flow ACCUMULATING and liquid. B: status PRIME. C: technical only. A row is forward only when it was written before 08:00 WIB the next day. \
+        "<p>A: flow ACCUMULATING and liquid. B: status PRIME. C: technical only. A row is forward only when it was written before 08:00 WIB the next day, and counting starts with the session of 2026-12-10. \
 The minimum applies to signals that can be measured (a trade the next day and a close five sessions later), so the count used for the verdict can be lower than the count here.</p>\
-<p>Questions registered in the draft: B better than C, B better than A (the two primary ones); A better than all liquid stocks (secondary); the life cycle of B setups (descriptive).</p>",
+<p>Registered questions: B better than C, B better than A (the two primary ones); A better than all liquid stocks (secondary); the life cycle of B setups (descriptive).</p>",
     ));
     s
 }

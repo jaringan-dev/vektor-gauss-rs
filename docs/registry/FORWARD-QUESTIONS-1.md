@@ -1,6 +1,6 @@
 ---
 id: registry-forward-questions-1
-title: "Pendaftaran pertanyaan uji forward #1 (DRAF, menunggu persetujuan pemilik)"
+title: "Pendaftaran pertanyaan uji forward #1 (disetujui pemilik)"
 type: registry
 status: current
 updated: 2026-12-10
@@ -12,19 +12,19 @@ supersedes: []
 
 # Pendaftaran pertanyaan uji forward #1
 
-Disetujui pemilik: (menunggu persetujuan)
+Disetujui pemilik: 2026-12-10
 
-Dokumen ini mendaftarkan pertanyaan uji forward **sebelum** hasil forward pertama dilihat. Perintah `vg-record eval` pada baris forward menolak berjalan sampai baris `Disetujui pemilik:` di atas berisi tanggal. Ini draf usulan; isinya baru berlaku setelah pemilik menyetujuinya, dan sesudah itu tidak diubah kecuali lewat amandemen bertanggal.
+Dokumen ini mendaftarkan pertanyaan uji forward **sebelum** hasil forward pertama dilihat. Perintah `vg-record eval` pada baris forward menolak berjalan sampai baris `Disetujui pemilik:` di atas berisi tanggal. Disetujui pemilik pada 2026-12-10, sebelum ada hasil return forward yang bisa dilihat siapa pun; sejak itu tidak diubah kecuali lewat amandemen bertanggal.
 
 ## Data yang dihitung
 
-Hanya baris `v2.setup_snapshot` dengan `evidence = 'forward'` (ditulis sebelum 08:00 WIB hari berikutnya), parameter 2.0.0 ([FREEZE-1](FREEZE-1.md)). Sesi forward pertama adalah 2026-12-09. Sesi yang berlabel `late` atau yang terlewat tidak dihitung dan tidak diisi belakangan. Ukuran sama dengan uji tersegel: masuk VWAP t+1, keluar close t+5, biaya 0,4% + 1 tick, berpasangan per hari, bootstrap blok 10 hari, 2.000 resampel, seed 20261210.
+Hanya baris `v2.setup_snapshot` dengan `evidence = 'forward'` (ditulis sebelum 08:00 WIB hari berikutnya), parameter 2.0.0 ([FREEZE-1](FREEZE-1.md)). Sesi forward pertama adalah **2026-12-10**, sesuai [FREEZE-1](FREEZE-1.md) (forward mulai sesudah 9 Desember, karena data hari itu sudah ada saat pembekuan). Rekaman sesi 2026-12-09 tetap tersimpan tetapi tidak dihitung. Draf semula menulis 2026-12-09; dibetulkan sebelum disetujui. Sesi yang berlabel `late` atau yang terlewat tidak dihitung dan tidak diisi belakangan. Ukuran sama dengan uji tersegel: masuk VWAP t+1, keluar close t+5, biaya 0,4% + 1 tick, berpasangan per hari, bootstrap blok 10 hari, 2.000 resampel, seed 20261210.
 
 ## Pertanyaan utama (tidak berubah)
 
 Dua pertanyaan F.1: B - C > 0 dan B - A > 0, dengan koreksi Holm atas keduanya, dan aturan keputusan F.3 pada [FREEZE-1](FREEZE-1.md) dengan label `forward` menggantikan `retrospektif`. Hanya hasil ini yang boleh disebut bukti forward.
 
-## Pertanyaan sekunder (usulan baru)
+## Pertanyaan sekunder
 
 **A - semesta likuid > 0:** apakah lengan flow saja (A) lebih baik daripada rata-rata semua saham likuid pada hari yang sama? Selisih r5 kotor, berpasangan per hari dan berbobot jumlah sinyal A, metode bootstrap yang sama. Dilaporkan dengan p sendiri, **di luar keluarga Holm** pertanyaan utama, dan berlabel sekunder.
 

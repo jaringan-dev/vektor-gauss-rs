@@ -12,7 +12,7 @@ supersedes: []
 
 # Peta halaman Vektor Gauss v2 (Rust)
 
-Status: **usulan** ([D-023](../DECISIONS.md#d-023-peta-halaman-v2-delapan-halaman-usulan)), menunggu persetujuan pemilik. Dasar: pemeriksaan situs produksi `vektorgauss.biz.id` pada 2026-12-10 (25 halaman dibaca lewat Chrome dalam sesi pemilik yang sudah masuk; hanya membaca) dan `PRD.md` bagian 5.
+Status: **disetujui pemilik 2026-12-10** ([D-023](../DECISIONS.md#d-023-peta-halaman-v2-delapan-halaman)). Dasar: pemeriksaan situs produksi `vektorgauss.biz.id` pada 2026-12-10 (25 halaman dibaca lewat Chrome dalam sesi pemilik yang sudah masuk; hanya membaca) dan `PRD.md` bagian 5.
 
 ## 1. Tumpang tindih yang ditemukan
 

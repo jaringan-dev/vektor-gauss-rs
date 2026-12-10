@@ -195,3 +195,5 @@ Atas persetujuan pemilik dipasang `/etc/systemd/system/vg-record.service` dan `v
 **Kode:** `crates/vg-web/src/ui.rs` (token CSS gelap dan terang, tata letak, bilah samping dengan 7 butir rencana dan penanda "not in local build", kotak pencarian `/go`, komponen tabel, kartu angka, tab `?tab=`, lencana bukti, sparkline SVG, blok lipat). Halaman dipindah ke komponen itu: `/` (Today ramping), `/setups` (baru: tab B, A, C, zona, 1R, 2R dari `d5::zone_from`), `/stock/{t}` (tab Overview, Broker flow, Setup dan bukti), `/eval` (tab Forward dan Sealed; angka return tetap ditahan), `/system` (`/health` beralih 301). 22 tes `vg-web` (escape di semua komponen dan halaman, tab tak dikenal, alihan, tanggal salah 400, galat tidak bocor). Diperiksa di Chrome pada 127.0.0.1:8088; tabel lebar menggulir di dalam kartunya.
 
 **Belum:** Screener, Market, Brokers (butuh ekspor data tambahan), keadaan trigger di `/setups`, tab Kepemilikan dan Musiman di `/stock`.
+
+**Persetujuan:** pemilik menyetujui D-023 (peta 8 halaman) pada 2026-12-10 setelah melihat halaman di localhost. D-022 (akses VPS) tetap usulan.

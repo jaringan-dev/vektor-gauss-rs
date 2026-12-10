@@ -78,7 +78,7 @@ dibangun untuk **menguji** gabungan itu dengan benar, bukan dengan anggapan bahw
 | `/eval` | Kinerja tag dan lengan A/B/C: n, interval, q, status | Panel A/B/C |
 | `/system` | Status EOD, kuota, log, cakupan data | Filter `schema:` |
 
-Halaman lain yang sudah ada di produksi tidak dipindahkan apa adanya: yang tumpang tindih digabung menjadi delapan halaman (usulan, [PAGES-PLAN](PAGES-PLAN.md), D-023), sesuai urutan di `docs/spec/RUST-DESIGN.md`. Gaya visual
+Halaman lain yang sudah ada di produksi tidak dipindahkan apa adanya: yang tumpang tindih digabung menjadi delapan halaman ([PAGES-PLAN](PAGES-PLAN.md), D-023, disetujui 2026-12-10), sesuai urutan di `docs/spec/RUST-DESIGN.md`. Gaya visual
 "Quantitative Pro Terminal" (gelap, padat, angka tabular) berlaku untuk `vg-web`; ini pekerjaan tampilan dan tidak boleh
 menghambat engine.
 

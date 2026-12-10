@@ -204,10 +204,10 @@ Syarat sebelum `vg-web` boleh jalan di VPS, apa pun pilihannya:
 - Rekomendasi: A sekarang, B bila pemilik ingin akses ponsel, C hanya bila perlu banyak pengguna.
 - Status: usulan.
 
-## D-023 Peta halaman v2: delapan halaman (usulan)
+## D-023 Peta halaman v2: delapan halaman
 
-Status: **usulan, menunggu persetujuan pemilik.** Pemeriksaan situs produksi (2026-12-10) menemukan halaman yang tumpang tindih (`/today` identik dengan `/market`; beranda mengulang enam halaman lain; `/screener`, `/ranking`, `/movers` memuat tabel yang sama; tiga halaman bukti untuk pola yang sama). Usulan: delapan halaman (Today, Setups, Stock, Screener, Market, Brokers, Evidence, System), halaman per-saham jadi tab di `/stock`, Business groups, Seasonality dan Running trade dilebur atau ditunda (pilihan pemilik 2026-12-10), rute lama beralih 301. Putaran pertama: sistem tampilan bersama, `/`, `/stock`, `/eval`, `/system`, `/setups` di data lokal.
+Keputusan D-023 (2026-12-10, Pemilik: "setuju D-023"). Pemeriksaan situs produksi (2026-12-10) menemukan halaman yang tumpang tindih (`/today` identik dengan `/market`; beranda mengulang enam halaman lain; `/screener`, `/ranking`, `/movers` memuat tabel yang sama; tiga halaman bukti untuk pola yang sama). Delapan halaman (Today, Setups, Stock, Screener, Market, Brokers, Evidence, System), halaman per-saham jadi tab di `/stock`, Business groups, Seasonality dan Running trade dilebur atau ditunda (pilihan pemilik 2026-12-10), rute lama beralih 301. Putaran pertama: sistem tampilan bersama, `/`, `/stock`, `/eval`, `/system`, `/setups` di data lokal.
 
 - Alasan: satu tempat untuk satu pertanyaan; layar tidak dipenuhi paragraf penjelasan; PRD sudah menyebut `/setups` dan `/system`.
 - Bukti: [PAGES-PLAN](spec/PAGES-PLAN.md).
-- Status: usulan.
+- Status: berlaku (disetujui pemilik 2026-12-10). Tidak mencakup posisi di VPS dan autentikasi (D-022, masih usulan) maupun jadwal Screener, Market, Brokers (butuh ekspor data tambahan).

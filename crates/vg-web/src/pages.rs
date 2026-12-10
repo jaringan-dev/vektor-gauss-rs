@@ -701,6 +701,153 @@ Steady: on its side on at least 70% of the sessions it traded and present on at 
     s
 }
 
+pub const SCREENER_TABS: [(&str, &str); 2] = [("foreign", "Foreign flow"), ("brokers", "Broker flow")];
+
+pub fn screener_tab(raw: Option<&str>) -> &'static str {
+    SCREENER_TABS
+        .iter()
+        .map(|t| t.0)
+        .find(|k| Some(*k) == raw)
+        .unwrap_or(SCREENER_TABS[0].0)
+}
+
+pub struct ScreenerPage {
+    pub tab: &'static str,
+    pub horizon: &'static str,
+    pub session: String,
+    pub sessions: Vec<String>,
+    /// The sessions the horizon covers, oldest first.
+    pub days: Vec<String>,
+    pub foreign_buy: Vec<crate::screener::Listed>,
+    pub foreign_sell: Vec<crate::screener::Listed>,
+    pub n_buy: usize,
+    pub n_sell: usize,
+    /// Broker flow: (stocks ranked from, rows of (ticker, net)) for foreign buying and selling, retail buying and selling.
+    pub brokers: [(usize, Vec<(String, f64)>); 4],
+}
+
+fn screener_form(p: &ScreenerPage) -> String {
+    let mut f = format!("<form method=\"get\" action=\"/screener\"><input type=\"hidden\" name=\"tab\" value=\"{}\"><select name=\"date\">", p.tab);
+    for d in &p.sessions {
+        f.push_str(&format!(
+            "<option value=\"{0}\"{1}>{0}</option>",
+            esc(d),
+            if *d == p.session { " selected" } else { "" }
+        ));
+    }
+    f.push_str("</select> <select name=\"h\">");
+    for (k, l) in [("1d", "The session itself"), ("5d", "5 sessions before it")] {
+        f.push_str(&format!(
+            "<option value=\"{k}\"{}>{l}</option>",
+            if k == p.horizon { " selected" } else { "" }
+        ));
+    }
+    f.push_str("</select> <button type=\"submit\">Show</button></form>");
+    f
+}
+
+fn rp_bn(v: f64) -> String {
+    format!("{:+.2}", v / 1e9)
+}
+
+fn listed_table(rows: &[crate::screener::Listed]) -> String {
+    let body: Vec<Vec<Cell>> = rows
+        .iter()
+        .map(|r| {
+            vec![
+                Cell::link(&format!("/stock/{}?tab=flow", r.ticker), &r.ticker),
+                Cell::text(&rp_bn(r.net)),
+                Cell::num(Some(r.share * 100.0), 1),
+                Cell::num(r.close, 0),
+                Cell::num(r.day_change().map(|c| c * 100.0), 1),
+            ]
+        })
+        .collect();
+    table(&["Stock", "Net (Rp bn)", "% of traded value", "Close", "Day %"], &body)
+}
+
+fn broker_list(title: &str, total: usize, rows: &[(String, f64)]) -> String {
+    let body: Vec<Vec<Cell>> = rows
+        .iter()
+        .map(|(t, v)| vec![Cell::link(&format!("/stock/{t}?tab=flow"), t), Cell::text(&rp_bn(*v))])
+        .collect();
+    format!(
+        "<h2>{}</h2><p class=\"mute\">{} stocks with a complete broker table on every day.</p>{}",
+        esc(title),
+        total,
+        table(&["Stock", "Net (Rp bn)"], &body)
+    )
+}
+
+pub fn screener(ctx: &Ctx, p: &ScreenerPage) -> String {
+    let (t, _) = tabs(
+        "/screener",
+        &format!("date={}&h={}", p.session, p.horizon),
+        &SCREENER_TABS,
+        Some(p.tab),
+    );
+    let mut s = t;
+    s.push_str(&screener_form(p));
+    if p.days.is_empty() {
+        s.push_str("<p class=\"mute\">No sessions in this database.</p>");
+        return ui::page(
+            ctx,
+            "Screener",
+            "Which stocks were bought or sold most by foreign and retail flow?",
+            &s,
+        );
+    }
+    s.push_str(&format!(
+        "<p class=\"mute\">Window: {} to {} ({} sessions). Session {}.</p>",
+        esc(&p.days[0]),
+        esc(p.days.last().map_or("", |d| d.as_str())),
+        p.days.len(),
+        esc(&p.session)
+    ));
+    if p.tab == "brokers" {
+        s.push_str(&broker_list(
+            "Foreign brokers buying most",
+            p.brokers[0].0,
+            &p.brokers[0].1,
+        ));
+        s.push_str(&broker_list(
+            "Foreign brokers selling most",
+            p.brokers[1].0,
+            &p.brokers[1].1,
+        ));
+        s.push_str(&broker_list(
+            "Retail brokers buying most",
+            p.brokers[2].0,
+            &p.brokers[2].1,
+        ));
+        s.push_str(&broker_list(
+            "Retail brokers selling most",
+            p.brokers[3].0,
+            &p.brokers[3].1,
+        ));
+        s.push_str(&details("How to read", "<p>Net of the houses in the shared foreign and retail broker lists, from the complete broker table (every house, buying and selling). A stock is ranked only when it has a complete table on every day of the window. A broker code is many clients. Describes who traded, not what happens next: <b>Not tested</b>.</p>"));
+    } else {
+        s.push_str(&format!(
+            "<p>{} stocks net bought and {} net sold by foreign accounts pass the listing rules; top {} of each.</p>",
+            p.n_buy,
+            p.n_sell,
+            crate::screener::LIMIT
+        ));
+        s.push_str(&format!(
+            "<h2>Foreign net buying</h2>{}<h2>Foreign net selling</h2>{}",
+            listed_table(&p.foreign_buy),
+            listed_table(&p.foreign_sell)
+        ));
+        s.push_str(&details("How to read", "<p>Foreign net as IDX reports it (accounts, not broker codes): shares bought minus sold times the day's average price. Listed when the stock traded at least Rp1B a session on average and the net is at least 5% of traded value or at least Rp50B. The \"5 sessions before it\" window leaves out the session itself, as in production. Descriptive only: <b>Not tested</b>.</p>"));
+    }
+    ui::page(
+        ctx,
+        "Screener",
+        "Which stocks were bought or sold most by foreign and retail flow?",
+        &s,
+    )
+}
+
 pub fn system(ctx: &Ctx, h: &System) -> String {
     let mut s = tiles(&[tile("Latest session", &h.latest_session, "in this database")]);
     let counts: Vec<Vec<Cell>> = h

@@ -2,7 +2,7 @@
 
 use crate::pages::{self, Ladder, Run, SetupRow};
 use crate::ui::Ctx;
-use crate::{brokers, inventory, stalker};
+use crate::{brokers, inventory, screener, stalker};
 use crate::{valid_date, valid_ticker};
 use vg_core::setup::{flow_state, FlowState};
 use vg_core::technical::{adjusted_series, compute_indicators};
@@ -557,6 +557,138 @@ fn brokers_view(src: &mut dyn Source, ctx: &Ctx, date: Option<&str>, query: &str
     Ok(pages::brokers_shell(ctx, tab, &body))
 }
 
+fn screener_view(src: &mut dyn Source, ctx: &Ctx, date: Option<&str>, query: &str) -> Result<String, String> {
+    let q = |k: &str| query_param(query, k);
+    let tab = pages::screener_tab(q("tab").as_deref());
+    let horizon = screener::valid_horizon(q("h").as_deref());
+    let sessions: Vec<String> = src
+        .query("SELECT session_date::text FROM trading_calendar c WHERE EXISTS (SELECT 1 FROM price_bars p WHERE p.session_date = c.session_date) ORDER BY 1 DESC LIMIT 30")
+        .map_err(err)?
+        .iter()
+        .filter_map(|r| r[0].clone())
+        .collect();
+    let session = date
+        .filter(|d| sessions.iter().any(|s| s == d))
+        .map(str::to_string)
+        .or_else(|| sessions.first().cloned());
+    let mut page = pages::ScreenerPage {
+        tab,
+        horizon,
+        session: session.clone().unwrap_or_default(),
+        sessions,
+        days: Vec::new(),
+        foreign_buy: Vec::new(),
+        foreign_sell: Vec::new(),
+        n_buy: 0,
+        n_sell: 0,
+        brokers: Default::default(),
+    };
+    let Some(session) = session else {
+        return Ok(pages::screener(ctx, &page));
+    };
+    // the sessions the horizon covers: the session itself, or the WINDOW exchange sessions before it
+    let mut days: Vec<String> = if horizon == "1d" {
+        vec![session.clone()]
+    } else {
+        src.query(&format!("SELECT session_date::text FROM trading_calendar WHERE session_date < DATE '{session}' ORDER BY session_date DESC LIMIT {}", screener::WINDOW))
+            .map_err(err)?
+            .iter()
+            .filter_map(|r| r[0].clone())
+            .collect()
+    };
+    days.sort();
+    page.days = days.clone();
+    if days.is_empty() {
+        return Ok(pages::screener(ctx, &page));
+    }
+    let list = date_list(&days);
+    if tab == "brokers" {
+        let foreign: Vec<String> = vg_core::cohort::brokers::FOREIGN_BROKERS
+            .iter()
+            .map(|c| format!("'{c}'"))
+            .collect();
+        let retail: Vec<String> = vg_core::cohort::brokers::RETAIL_BROKERS
+            .iter()
+            .map(|c| format!("'{c}'"))
+            .collect();
+        let mut nets: Vec<screener::BrokerNet> = Vec::new();
+        for r in src
+            .query(&format!(
+                "SELECT ticker, count(DISTINCT session_date), coalesce(sum(buy_val - sell_val) FILTER (WHERE broker_code IN ({})), 0)::float8, \
+coalesce(sum(buy_val - sell_val) FILTER (WHERE broker_code IN ({})), 0)::float8 FROM broker_flows_full WHERE session_date IN ({list}) GROUP BY ticker",
+                foreign.join(","),
+                retail.join(",")
+            ))
+            .map_err(err)?
+        {
+            let f = |i: usize| rows::f64_opt(&r[i]).map(|v| v.unwrap_or(0.0)).map_err(err);
+            nets.push((rows::text(&r[0]).map_err(err)?, f(1)? as usize, f(2)?, f(3)?));
+        }
+        let n = days.len();
+        page.brokers = [
+            screener::rank(&nets, false, true, n, screener::LIMIT),
+            screener::rank(&nets, false, false, n, screener::LIMIT),
+            screener::rank(&nets, true, true, n, screener::LIMIT),
+            screener::rank(&nets, true, false, n, screener::LIMIT),
+        ];
+        return Ok(pages::screener(ctx, &page));
+    }
+    // foreign flow: bars of the window days; the stock must have traded on the session itself (volume > 0) and have a bar on every window day
+    let mut per: std::collections::BTreeMap<String, Vec<Option<screener::Bar>>> = std::collections::BTreeMap::new();
+    let mut sess: std::collections::BTreeMap<String, (Option<f64>, Option<f64>, f64)> =
+        std::collections::BTreeMap::new();
+    for r in src
+        .query(&format!(
+            "SELECT ticker, session_date::text, volume::float8, value::float8, foreign_buy_vol::float8, foreign_sell_vol::float8, close::float8, prev::float8 FROM price_bars \
+WHERE session_date IN ({list}, DATE '{session}')"
+        ))
+        .map_err(err)?
+    {
+        let t = rows::text(&r[0]).map_err(err)?;
+        let d = rows::text(&r[1]).map_err(err)?;
+        let o = |i: usize| rows::f64_opt(&r[i]).map_err(err);
+        let bar = screener::Bar { volume: o(2)?, value: o(3)?, fbuy: o(4)?, fsell: o(5)? };
+        if d == session {
+            sess.insert(t.clone(), (o(6)?, o(7)?, bar.volume.unwrap_or(0.0)));
+        }
+        if let Some(i) = days.iter().position(|x| *x == d) {
+            per.entry(t).or_insert_with(|| vec![None; days.len()])[i] = Some(bar);
+        }
+    }
+    let mut wins = Vec::new();
+    for (t, bars) in &per {
+        let Some((close, prev, vol)) = sess.get(t) else {
+            continue;
+        };
+        if *vol <= 0.0 {
+            continue;
+        }
+        let Some(net) = screener::window_net(bars) else {
+            continue;
+        };
+        let vals: Vec<f64> = bars
+            .iter()
+            .flatten()
+            .filter_map(|b| b.value)
+            .filter(|v| *v > 0.0)
+            .collect();
+        wins.push(screener::Win {
+            ticker: t.clone(),
+            net,
+            val: vals.iter().sum(),
+            n: vals.len(),
+            close: *close,
+            prev: *prev,
+        });
+    }
+    let (b, sl, nb, ns) = screener::build(&wins, screener::LIMIT);
+    page.foreign_buy = b;
+    page.foreign_sell = sl;
+    page.n_buy = nb;
+    page.n_sell = ns;
+    Ok(pages::screener(ctx, &page))
+}
+
 fn system(src: &mut dyn Source, ctx: &Ctx) -> Result<String, String> {
     let latest = latest_session(src)?;
     let mut counts = Vec::new();
@@ -642,6 +774,7 @@ pub fn route(src: &mut dyn Source, url: &str) -> (u16, String) {
     let res = match path {
         "/" => home(src, &ctx_for("today"), date).map(Some),
         "/setups" => setups(src, &ctx_for("setups"), date, query_param(query, "arm").as_deref()).map(Some),
+        "/screener" => screener_view(src, &ctx_for("screener"), date, query).map(Some),
         "/brokers" => brokers_view(src, &ctx_for("brokers"), date, query).map(Some),
         "/system" => system(src, &ctx_for("system")).map(Some),
         "/eval" => eval(src, &ctx_for("eval"), tab.as_deref()).map(Some),

@@ -213,3 +213,9 @@ Dua tab baru di `/brokers` (`?tab=stalker`, `?tab=inventory`), aturan dari `stal
 **Pemeriksaan silang:** SQL terpisah pada data lokal sama persis dengan halaman: Stalker AK 5 hari (5 saham teratas, net dan hari di sisinya) dan Inventory BBCA 1M (BK 948,55 mi 13/21; BB 539,62 mi 13/20; KZ 482,29 mi 13/21). Ini cek terhadap SQL sendiri, bukan menjalankan kode Python produksi. Tidak disebut paritas Python.
 
 Keduanya deskriptif: **Not tested** sebagai sinyal.
+
+## 2026-12-10: Screener (tab Foreign flow dan Broker flow) dan ekspor penuh data sumber v1
+
+**Screener `/screener`:** tab "Foreign flow" (arus asing IDX dari `price_bars.foreign_buy_vol/foreign_sell_vol`: selisih lembar kali harga rata-rata hari itu; jendela sesi itu sendiri atau 5 sesi sebelumnya; terdaftar bila rata-rata nilai minimal Rp1M per sesi dan net minimal 5% nilai atau Rp50M) dan tab "Broker flow" (net broker asing dan ritel dari `broker_flows_full`, hanya saham dengan tabel lengkap di semua hari jendela). Aturan dari `foreignflow.py` dan `ranking.py` produksi. **Paritas dengan produksi:** nilai `signal_components.nff_w1` 2026-12-09 untuk GOTO, BBCA, ASII, ANTM, ICBP, MEDC sama sampai dua desimal dengan halaman, dan jumlah saham terdaftar sama (57 beli, 99 jual). Tab broker sama dengan SQL independen (3 teratas dua daftar). Tab Movers (harga) belum dibuat.
+
+**Ekspor v1:** `local/export_v1.py` mengekspor tabel sumber (arjum, IDX, KSEI) penuh (`SELECT *`) dari VPS dalam transaksi `READ ONLY` role `vg_ro` ke `~/vg-data/v1` (di luar git) dengan skema, jumlah baris yang diperiksa terhadap `count(*)` di transaksi yang sama, dan checksum. `local/vg load-v1 TABLE` memuat satu tabel ke database lokal; `price_bars` dimuat ulang penuh (1.420.355 baris, dari 2020-01-02, kolom asing dan `nonreg_*` kini terisi).

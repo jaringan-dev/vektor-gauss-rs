@@ -29,7 +29,7 @@ pub const NAV: [NavItem; 7] = [
         key: "screener",
         label: "Screener",
         href: "/screener",
-        ready: false,
+        ready: true,
     },
     NavItem {
         key: "market",
@@ -365,7 +365,7 @@ mod tests {
     #[test]
     fn eight_pages_minus_stock_are_in_the_nav() {
         assert_eq!(NAV.len(), 7);
-        assert!(NAV.iter().filter(|n| n.ready).count() >= 5);
+        assert!(NAV.iter().filter(|n| n.ready).count() >= 6);
         assert!(page(&ctx(), "t", "l", "").contains("LOCAL SANDBOX"));
     }
 

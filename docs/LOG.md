@@ -279,3 +279,7 @@ Sebelum disetujui, satu pertentangan dibetulkan: draf menyebut sesi forward pert
 Dashboard pemakaian (dibaca 2026-12-10, sudah login pemilik): paket Supporter berakhir dalam 23 hari, sekitar **2027-01-02**, bukan sekitar 2026-12-17 seperti yang tertulis sebelumnya. Kuota 61.000 per hari (1.000 gratis + 60.000 paket), hari itu terpakai 1.498, bulan berjalan 82.736. Sesudah berakhir: 1.000 per hari.
 
 Pemakaian hari kerja pada ekspor `feed_call_log`: sekitar 1.500 sampai 3.200, satu lonjakan 69.406 (2026-12-03). Apakah 1.000 panggilan cukup untuk lengan A/B/C saja belum diperiksa.
+
+## 2026-12-10: rencana kuota arjum gratis (usulan)
+
+`docs/spec/ARJUM-QUOTA-PLAN.md`: bila paket tidak diperpanjang, matikan tape (saklar `VG_DONE_DETAILS` di `eod.sh`) dan saham tidak likuid (`VG_ILLIQUID=0`), perkiraan ~730 panggilan per hari. Dicek lebih dulu: 17 tag v1 tidak membaca tape; perekam WebSocket belum cocok sebagai pengganti (24% dari 85 saham-hari). Belum ada yang dijalankan; produksi tidak diubah.

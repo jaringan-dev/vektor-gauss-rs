@@ -12,7 +12,7 @@ supersedes: []
 
 # Rencana turun ke kuota arjum gratis
 
-**Status: usulan, belum dijalankan.** Rencana ini hanya dipakai bila paket Supporter tidak diperpanjang. Paket berakhir sekitar **2027-01-02**; sesudahnya kuota 1.000 panggilan per hari. Yang diubah adalah produksi (repo `vektor-gauss`, VPS), sehingga tiap langkah perlu izin pemilik.
+**Status: disetujui untuk dijalankan (2026-12-10). Kode 2.1 sampai 2.3 sudah di-commit lokal di `vektor-gauss`; belum di-push dan belum di-deploy.** Rencana ini hanya dipakai bila paket Supporter tidak diperpanjang. Paket berakhir sekitar **2027-01-02**; sesudahnya kuota 1.000 panggilan per hari. Yang diubah adalah produksi (repo `vektor-gauss`, VPS), sehingga tiap langkah perlu izin pemilik.
 
 ## 1. Perkiraan pemakaian sesudah perubahan
 
@@ -40,7 +40,7 @@ if [ "${VG_DONE_DETAILS:-1}" = "1" ]; then
 fi
 ```
 
-Nilai bawaan `1`, jadi deploy saja tidak mengubah perilaku. Tambah satu tes di `tests/test_broker_universe.py`: baris pemanggilan tape berada di dalam saklar itu. Tes yang ada tetap berlaku (baris masih diawali `feed`). `ruleset.fingerprint()` tidak mencakup skrip, jadi register forward v1 tidak berubah.
+Saat dikerjakan ketemu bahwa `watch.py` akan memperingatkan "done details" setiap malam, sehingga saklar yang sama juga dibaca di sana (`CONFIG.done_details`). Nilai bawaan `1`, jadi deploy saja tidak mengubah perilaku. Tes perilaku ada di `tests/test_done_details_switch.py`. Tes yang ada tetap berlaku (baris masih diawali `feed`). `ruleset.fingerprint()` tidak mencakup skrip, jadi register forward v1 tidak berubah.
 
 ### 2.2 Pengaturan di `.env` VPS (tanpa kode)
 
@@ -60,7 +60,7 @@ Dua pengingat memakai tanggal lama (10 dan 17 Desember). Ganti menjadi 20 Desemb
 Paling lambat **30 Desember 2026**, di luar jendela 18:45 sampai 21:30 WIB.
 
 1. Commit perubahan 2.1 dan 2.3 di `vektor-gauss`; tes lulus; push.
-2. Di VPS: `git status` bersih, cadangkan, `git merge --ff-only origin/main`, `py_compile` dan `pytest`. `vg-web` tidak perlu di-restart.
+2. Di VPS: `git status` bersih, cadangkan, `git merge --ff-only origin/main`, `py_compile` dan `pytest`. `vg-web` di-restart (`watch.py` dipakai `/health`), lalu cek `/healthz` dan `/health`.
 3. Tambahkan dua baris `.env`; pasang ulang crontab.
 4. Malam pertama: cek `feed_call_log` (tidak ada `collect-done-details` dan `broker-illiquid`; total di bawah 800) dan `deploy/check_forward.sql` (sesi itu `forward`).
 

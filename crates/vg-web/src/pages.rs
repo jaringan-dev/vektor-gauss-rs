@@ -58,6 +58,22 @@ pub struct Stock {
     pub flow_history: Vec<FlowDay>,
     /// Consecutive sessions, up to the session shown, whose flow state was ACCUMULATING.
     pub streak: usize,
+    /// Loaded only for its own tab.
+    pub ownership: Option<Ownership>,
+    pub season: Option<SeasonTab>,
+}
+
+pub struct Ownership {
+    pub balance: Option<crate::ownership::Balance>,
+    pub holders: Vec<crate::ownership::Holders>,
+    pub holders_skipped: Vec<String>,
+    pub one_pct: Option<crate::ownership::OnePct>,
+}
+
+pub struct SeasonTab {
+    pub years: u32,
+    pub index: bool,
+    pub season: crate::season::Season,
 }
 
 pub struct Run {
@@ -242,11 +258,256 @@ fn ladder(title: &str, rows: &[Ladder]) -> String {
     )
 }
 
+fn lots(shares: Option<f64>) -> String {
+    let Some(lots) = shares.filter(|v| *v != 0.0).map(|v| v / 100.0) else {
+        return "-".into();
+    };
+    for (div, suffix) in [(1e9, "B"), (1e6, "M"), (1e3, "K")] {
+        if lots >= div {
+            return format!("{:.1}{suffix} lot", lots / div);
+        }
+    }
+    format!("{lots:.0} lot")
+}
+
+fn plain(v: f64) -> Cell {
+    Cell::text(&format!("{v:.1}%"))
+}
+
+fn ownership_body(o: &Ownership) -> String {
+    let mut s = String::from("<h2>Ownership by month (KSEI)</h2>");
+    match &o.balance {
+        None => s.push_str("<p class=\"mute\">No KSEI ownership detail for this stock.</p>"),
+        Some(b) => {
+            s.push_str(&format!(
+                "<p>Latest month {}: {} registered at KSEI{}.</p>",
+                esc(&b.latest),
+                esc(&lots(Some(b.lots * 100.0))),
+                b.since
+                    .as_ref()
+                    .map_or(String::new(), |m| format!(", compared with {}", esc(m)))
+            ));
+            let shift: Vec<Vec<Cell>> = b
+                .shift
+                .iter()
+                .map(|g| {
+                    vec![
+                        Cell::text(g.label),
+                        plain(g.now),
+                        g.then.map_or(Cell::text("-"), plain),
+                        Cell::text(&g.delta.map_or("-".into(), |d| format!("{d:+.1} pts"))),
+                    ]
+                })
+                .collect();
+            s.push_str(&table(&["Group", "Now", "A year before", "Change"], &shift));
+            let categories: Vec<Vec<Cell>> = b
+                .categories
+                .iter()
+                .map(|(label, local, foreign)| vec![Cell::text(label), plain(*local), plain(*foreign)])
+                .collect();
+            s.push_str("<h3>Holder categories, latest month</h3>");
+            s.push_str(&table(&["Category", "Local", "Foreign"], &categories));
+            let foreign: Vec<Option<f64>> = b.holding.iter().map(|h| Some(h.foreign_pct)).collect();
+            s.push_str(&format!(
+                "<h3>Local and foreign, month by month</h3><p>Foreign share: {}</p>",
+                sparkline(&foreign)
+            ));
+            let holding: Vec<Vec<Cell>> = b
+                .holding
+                .iter()
+                .rev()
+                .map(|h| {
+                    vec![
+                        Cell::text(&h.month),
+                        plain(h.local_pct),
+                        plain(h.foreign_pct),
+                        h.scripless.map_or(Cell::text("-"), plain),
+                        Cell::text(if h.jump { "scripless jump" } else { "" }),
+                    ]
+                })
+                .collect();
+            s.push_str(&table(&["Month", "Local", "Foreign", "Scripless", "Note"], &holding));
+        }
+    }
+    s.push_str("<h2>Number of shareholders</h2>");
+    let holders: Vec<Vec<Cell>> = o
+        .holders
+        .iter()
+        .map(|h| {
+            vec![
+                Cell::text(&h.month),
+                Cell::text(&grouped(Some(h.holders as f64))),
+                Cell::text(&h.change.map_or("-".into(), |c| {
+                    format!(
+                        "{}{}",
+                        if c < 0 { "-" } else { "+" },
+                        grouped(Some(c.unsigned_abs() as f64))
+                    )
+                })),
+                Cell::pct(h.change_pct),
+            ]
+        })
+        .collect();
+    s.push_str(&table(&["Month", "Holders", "Change", "Change %"], &holders));
+    if !o.holders_skipped.is_empty() {
+        s.push_str(&format!(
+            "<p class=\"mute\">Months left out because the report shows zero holders: {}.</p>",
+            esc(&o.holders_skipped.join(", "))
+        ));
+    }
+    s.push_str("<h2>Shareholders above 1%</h2>");
+    match &o.one_pct {
+        None => s.push_str("<p class=\"mute\">No list on file for this stock.</p>"),
+        Some(p) => {
+            s.push_str(&format!(
+                "<p>Data per {}: {} holders, together {:.2}%.</p>",
+                esc(&p.month),
+                p.rows.len(),
+                p.total
+            ));
+            let rows: Vec<Vec<Cell>> = p
+                .rows
+                .iter()
+                .map(|r| {
+                    vec![
+                        Cell::text(&r.investor),
+                        Cell::text(&r.pct.map_or("-".into(), |v| format!("{v:.2}%"))),
+                        Cell::text(&lots(r.scrip)),
+                        Cell::text(&lots(r.scripless)),
+                        Cell::text(r.classification.as_deref().unwrap_or("-")),
+                        Cell::text(match r.origin.as_deref() {
+                            Some("L") => "Local",
+                            Some("F") => "Foreign",
+                            _ => "-",
+                        }),
+                        Cell::text(match r.controller.as_deref() {
+                            Some("CONTROLLER") => "Controller",
+                            Some("AFFILIATE OF THE CONTROLLER") => "Controller's affiliate",
+                            _ => "-",
+                        }),
+                    ]
+                })
+                .collect();
+            s.push_str(&table(
+                &[
+                    "Investor",
+                    "Holding",
+                    "Scrip",
+                    "Scripless",
+                    "Type",
+                    "Local / foreign",
+                    "Status",
+                ],
+                &rows,
+            ));
+            if let Some(since) = &p.since {
+                s.push_str(&format!("<h3>Changes since {}</h3>", esc(since)));
+                let pc = |v: Option<f64>| Cell::text(&v.map_or("-".into(), |v| format!("{v:.2}%")));
+                let changes: Vec<Vec<Cell>> = p
+                    .changes
+                    .iter()
+                    .map(|c| {
+                        vec![
+                            Cell::text(&c.investor),
+                            Cell::text(c.kind),
+                            pc(c.before),
+                            pc(c.after),
+                            Cell::text(&format!("{:+.2} pts", c.delta)),
+                        ]
+                    })
+                    .collect();
+                s.push_str(&table(&["Investor", "Change", "Before", "Now", "Difference"], &changes));
+            }
+        }
+    }
+    s.push_str(&details("How to read", "<p>KSEI publishes after month-end, so the newest month lags. A scripless jump means old certificates were deposited at KSEI: the split between local and foreign can move with nobody trading. Holder counts come from the issuer's registry report. Names above 1% are matched by name between two months; a holder falling under 1% only leaves the list. Insider filings are not built. None of this is a signal.</p>"));
+    s
+}
+
+fn season_body(x: &Stock, t: &SeasonTab) -> String {
+    let name = if t.index { "COMPOSITE" } else { &x.ticker };
+    let link = |years: u32, index: bool, label: &str, on: bool| {
+        let href = format!(
+            "/stock/{}?date={}&tab=season&years={years}{}",
+            x.ticker,
+            x.session,
+            if index { "&of=index" } else { "" }
+        );
+        if on {
+            format!("<b>{}</b>", esc(label))
+        } else {
+            format!("<a href=\"{}\">{}</a>", esc(&href), esc(label))
+        }
+    };
+    let mut s = format!(
+        "<p>Show: {} | {} &nbsp; Years: {}</p>",
+        link(t.years, false, &x.ticker, !t.index),
+        link(t.years, true, "COMPOSITE (index)", t.index),
+        crate::season::YEARS
+            .iter()
+            .map(|y| link(*y, t.index, &y.to_string(), *y == t.years))
+            .collect::<Vec<_>>()
+            .join(" | ")
+    );
+    let Some((first, last)) = &t.season.span else {
+        s.push_str("<p class=\"mute\">No usable closes.</p>");
+        return s;
+    };
+    s.push_str(&format!(
+        "<p>{}: {} sessions, {} to {}. Asked for {} years; the data may hold less. A description of the past, not a forecast. <b>Not tested</b>.</p>",
+        esc(name),
+        t.season.n_days,
+        esc(first),
+        esc(last),
+        t.years
+    ));
+    for (title, head, buckets) in [
+        ("By weekday", "Weekday", &t.season.weekdays),
+        ("By month", "Month", &t.season.months),
+    ] {
+        let share = |v: Option<f64>| Cell::text(&v.map_or("-".into(), |v| format!("{:.1}%", v * 100.0)));
+        let rows: Vec<Vec<Cell>> = buckets
+            .iter()
+            .map(|b| {
+                let thin = if b.n > 0 && b.n < crate::season::THIN {
+                    " thin"
+                } else {
+                    ""
+                };
+                vec![
+                    Cell::text(b.label),
+                    share(b.up),
+                    share(b.down),
+                    share(b.up.zip(b.down).map(|(u, d)| (1.0 - u - d).max(0.0))),
+                    Cell::pct(b.mean.map(|v| v * 100.0)),
+                    Cell::text(&format!("{}{thin}", b.n)),
+                ]
+            })
+            .collect();
+        s.push_str(&format!("<h2>{title}</h2>"));
+        s.push_str(&table(
+            &[
+                head,
+                "Closed up",
+                "Closed down",
+                "Unchanged",
+                "Average return",
+                "Observations",
+            ],
+            &rows,
+        ));
+    }
+    s.push_str(&details("How to read", "<p>Average return is the plain mean of close-to-close returns. Days within three days of a share-count change are left out, and no return crosses them. Rights issues and dividends are not adjusted. A month has one observation per year; fewer than 5 is marked thin. The first and last month of the range are partial and not counted.</p>"));
+    s
+}
+
 pub fn stock(ctx: &Ctx, x: &Stock, tab: Option<&str>) -> String {
     let items = [
         ("overview", "Overview"),
         ("flow", "Broker flow"),
         ("evidence", "Setup and evidence"),
+        ("ownership", "Ownership"),
+        ("season", "Seasonality"),
     ];
     let (t, shown) = tabs(
         &format!("/stock/{}", x.ticker),
@@ -277,6 +538,16 @@ pub fn stock(ctx: &Ctx, x: &Stock, tab: Option<&str>) -> String {
             s.push_str(&table(&["Date", "State", "bpi3", "overlap3"], &rows));
             s.push_str(&ladder("Top buyers", &x.buyers));
             s.push_str(&ladder("Top sellers", &x.sellers));
+        }
+        "ownership" => {
+            if let Some(o) = &x.ownership {
+                s.push_str(&ownership_body(o));
+            }
+        }
+        "season" => {
+            if let Some(t) = &x.season {
+                s.push_str(&season_body(x, t));
+            }
         }
         "evidence" => {
             let r = &x.row;
@@ -1355,6 +1626,8 @@ mod tests {
             indicators: vec![(EVIL.into(), EVIL.into())],
             flow_history: vec![(EVIL.into(), None, None, EVIL.into())],
             streak: 0,
+            ownership: None,
+            season: None,
         };
         for tab in [None, Some("flow"), Some("evidence"), Some(EVIL)] {
             assert!(!stock(&ctx(), &st, tab).contains("<img"), "{tab:?}");

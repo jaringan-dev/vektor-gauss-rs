@@ -241,3 +241,13 @@ Keduanya deskriptif: **Not tested** sebagai sinyal.
 ## 2026-12-10: Screener, tab Setup
 
 `/screener?tab=setup` (tab bawaan): semua saham yang diperdagangkan pada sesi dengan harga, nilai, keadaan flow, BPI, overlap, trend, status setup dan lengan, dengan filter status, flow, trend, likuiditas (bawaan: hanya nilai minimal Rp5M) dan urutan. Angkanya dari `compute_rows` yang sama dengan `/setups` (`crates/vg-web/src/setupscreen.rs`, 2 tes). Dicek pada 4 sesi: himpunan lengan A, B, C sama dengan `/setups`, status PRIME sama dengan lengan B. Kolom HAKA, tag, dan divergensi produksi belum dibuat. Tidak ada padanan produksi untuk dibandingkan.
+
+## 2026-12-10: halaman saham, tab Ownership dan Seasonality
+
+`/stock/{t}?tab=ownership`: kepemilikan KSEI per bulan (tiga kelompok dibanding setahun sebelumnya, kategori bulan terakhir, lokal/asing 12 bulan dengan tanda lompatan scripless), jumlah pemegang saham dari laporan registrasi, pemegang di atas 1% beserta perubahannya. `?tab=season`: hari dan bulan, 5/10/12/15 tahun, saham atau COMPOSITE. Keduanya sampai tanggal sesi yang ditampilkan. Tiga tabel baru di sandbox (`ownership_monthly`, `free_float_monthly`, `holders_1pct`) lewat `local/vg load-market`.
+
+Paritas dengan Python: kepemilikan 484 pemeriksaan pada 12 saham, 0 beda (BUAT tanpa data KSEI). Musiman sama pada 12 dari 16 kombinasi; 4 sisanya (BBCA 10th, BBRI 10th, BUMI 5th dan 10th) beda dengan sengaja.
+
+**Temuan di produksi:** `vg/season.py` membuang hari di sekitar perubahan jumlah saham tetapi lalu menghitung return melompati celahnya, sehingga stock split terbaca sebagai kejatuhan (BBCA 2021-10-18: -79,4%). v2 tidak menghitung return yang melompati celah. Repo Python tidak diubah.
+
+Belum dibuat: insider filings, heat shading.

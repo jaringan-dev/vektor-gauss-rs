@@ -9,7 +9,7 @@ local/vg load               # ~/vg-data exports -> database (3 to 4 minutes, 14 
 local/vg sync               # new sessions from the VPS, READ ONLY over ssh (sql/local_sync.sql, role vg_ro); sync --from D replaces sessions >= D
 local/vg record 2026-12-09  # vg-record against the local database (--dry-run to print only)
 local/vg load-v1 price_bars # one table of the full v1 export (~/vg-data/v1, see docs/spec/V1-DATA.md) -> database
-local/vg load-market        # tables of the Market page (tickers, corporate actions, filings, halts, all indices) from the v1 export
+local/vg load-market        # tables of the Market page and the Stock tabs Ownership and Seasonality (incl. KSEI, registry, above-1% holders) from the v1 export
 local/vg status | check | psql
 ```
 

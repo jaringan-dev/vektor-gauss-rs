@@ -2,7 +2,7 @@
 
 use crate::pages::{self, Ladder, Run, SetupRow};
 use crate::ui::Ctx;
-use crate::{brokers, inventory, market, movers, retail, screener, setupscreen, stalker};
+use crate::{brokers, inventory, market, movers, ownership, retail, screener, season, setupscreen, stalker};
 use crate::{valid_date, valid_ticker};
 use vg_core::setup::{flow_state, FlowState};
 use vg_core::technical::{adjusted_series, compute_indicators};
@@ -142,6 +142,7 @@ fn stock(
     ticker: &str,
     date: Option<&str>,
     tab: Option<&str>,
+    query: &str,
 ) -> Result<Option<String>, String> {
     let session = session_of(src, date)?;
     let date = fmt(session);
@@ -189,6 +190,17 @@ fn stock(
         ]
     });
     let (flow_history, streak) = flow_history(src, ticker, &date)?;
+    // `ticker` matched a computed row above, so it is a stored stock code
+    let ownership = (tab == Some("ownership"))
+        .then(|| ownership_tab(src, ticker, &date))
+        .transpose()?;
+    let season = (tab == Some("season"))
+        .then(|| {
+            let years = season::clean_years(query_param(query, "years").as_deref());
+            let index = query_param(query, "of").as_deref() == Some("index");
+            season_tab(src, ticker, &date, years, index)
+        })
+        .transpose()?;
     Ok(Some(pages::stock(
         ctx,
         &pages::Stock {
@@ -204,9 +216,120 @@ fn stock(
             indicators,
             flow_history,
             streak,
+            ownership,
+            season,
         },
         tab,
     )))
+}
+
+/// KSEI, registry and above-1% rows of one stock up to `date`.
+fn ownership_tab(src: &mut dyn Source, ticker: &str, date: &str) -> Result<pages::Ownership, String> {
+    let codes = |side: &str| {
+        ownership::CODES
+            .iter()
+            .map(|c| format!("coalesce((detail->'{side}'->>'{}')::float8, 0)", c.0))
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
+    let sql = format!(
+        "SELECT month_end::text, (detail->>'scripless_pct')::float8, {}, {} FROM ownership_monthly \
+WHERE ticker = '{ticker}' AND month_end <= DATE '{date}' AND detail IS NOT NULL ORDER BY month_end DESC LIMIT 36",
+        codes("local"),
+        codes("foreign")
+    );
+    let mut months = Vec::new();
+    for r in src.query(&sql).map_err(err)? {
+        let mut v = [0.0; 18];
+        for (i, x) in v.iter_mut().enumerate() {
+            *x = rows::f64_opt(&r[2 + i]).map_err(err)?.unwrap_or(0.0);
+        }
+        let (mut local, mut foreign) = ([0.0; 9], [0.0; 9]);
+        local.copy_from_slice(&v[..9]);
+        foreign.copy_from_slice(&v[9..]);
+        months.push(ownership::Month {
+            date: rows::text(&r[0]).map_err(err)?,
+            local,
+            foreign,
+            scripless: rows::f64_opt(&r[1]).map_err(err)?,
+        });
+    }
+    months.reverse();
+
+    let sql = format!(
+        "SELECT month_end::text, holders_sid::float8 FROM free_float_monthly WHERE ticker = '{ticker}' AND holders_sid IS NOT NULL \
+AND month_end <= DATE '{date}' ORDER BY month_end DESC LIMIT 14"
+    );
+    let mut counts = Vec::new();
+    for r in src.query(&sql).map_err(err)? {
+        let h = rows::f64_opt(&r[1]).map_err(err)?.unwrap_or(0.0);
+        counts.push((rows::text(&r[0]).map_err(err)?, h as i64));
+    }
+    let (holders, holders_skipped) = ownership::holders(counts);
+
+    let sql = format!(
+        "SELECT month_end::text, row_seq::float8, coalesce(investor, ''), classification, controller, origin, scripless::float8, scrip::float8, \
+pct::float8 FROM holders_1pct WHERE ticker = '{ticker}' AND month_end <= DATE '{date}' AND month_end >= (SELECT max(month_end) - INTERVAL '13 months' \
+FROM holders_1pct WHERE ticker = '{ticker}' AND month_end <= DATE '{date}') ORDER BY month_end DESC, row_seq"
+    );
+    let mut list = Vec::new();
+    for r in src.query(&sql).map_err(err)? {
+        list.push(ownership::Holder {
+            month: rows::text(&r[0]).map_err(err)?,
+            seq: rows::f64_opt(&r[1]).map_err(err)?.unwrap_or(0.0) as i64,
+            investor: r[2].clone().unwrap_or_default(),
+            classification: r[3].clone(),
+            controller: r[4].clone(),
+            origin: r[5].clone(),
+            scripless: rows::f64_opt(&r[6]).map_err(err)?,
+            scrip: rows::f64_opt(&r[7]).map_err(err)?,
+            pct: rows::f64_opt(&r[8]).map_err(err)?,
+        });
+    }
+    Ok(pages::Ownership {
+        balance: ownership::balance(&months),
+        holders,
+        holders_skipped,
+        one_pct: ownership::one_pct(&list),
+    })
+}
+
+/// Closes of the stock (or the index) for `years` years up to `date`.
+fn season_tab(
+    src: &mut dyn Source,
+    ticker: &str,
+    date: &str,
+    years: u32,
+    index: bool,
+) -> Result<pages::SeasonTab, String> {
+    let from = format!("DATE '{date}' - INTERVAL '{years} years'");
+    let sql = if index {
+        format!(
+            "SELECT session_date::text, extract(isodow FROM session_date)::int, close::float8, 0 FROM index_bars WHERE index_code = 'COMPOSITE' \
+AND close > 0 AND session_date <= DATE '{date}' AND session_date >= {from} ORDER BY session_date"
+        )
+    } else {
+        format!(
+            "SELECT p.session_date::text, extract(isodow FROM p.session_date)::int, p.close::float8, (EXISTS (SELECT 1 FROM corp_actions c \
+WHERE c.ticker = p.ticker AND c.type = 'share_count_change' AND c.ex_date BETWEEN p.session_date - 3 AND p.session_date + 3))::int \
+FROM price_bars p WHERE p.ticker = '{ticker}' AND p.close > 0 AND coalesce(p.volume, 0) > 0 AND p.session_date <= DATE '{date}' \
+AND p.session_date >= {from} ORDER BY p.session_date"
+        )
+    };
+    let mut closes = Vec::new();
+    for r in src.query(&sql).map_err(err)? {
+        closes.push(season::Close {
+            date: rows::text(&r[0]).map_err(err)?,
+            weekday: rows::f64_opt(&r[1]).map_err(err)?.unwrap_or(0.0) as u32,
+            close: rows::f64_opt(&r[2]).map_err(err)?.unwrap_or(0.0),
+            excluded: r[3].as_deref() == Some("1"),
+        });
+    }
+    Ok(pages::SeasonTab {
+        years,
+        index,
+        season: season::season(&closes),
+    })
 }
 
 fn dominant_page(src: &mut dyn Source, date: Option<&str>, min: Option<&str>) -> Result<pages::Brokers, String> {
@@ -959,7 +1082,7 @@ pub fn route(src: &mut dyn Source, url: &str) -> (u16, String) {
         p if p.starts_with("/stock/") => {
             let t = &p["/stock/".len()..];
             if valid_ticker(t) {
-                stock(src, &ctx_for(""), t, date, tab.as_deref())
+                stock(src, &ctx_for(""), t, date, tab.as_deref(), query)
             } else {
                 Ok(None)
             }

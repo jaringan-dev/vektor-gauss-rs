@@ -21,7 +21,7 @@ while :; do
       eta="-"; if ((rate>0)); then left=$(( (e*1000-sz/1000)/rate )); ((left<0)) && left=0; eta="$((left/60)) mnt"; fi
       printf '%-18s %s  %5d MB diterima  %5d KB/s  sisa ~%s\n' "$t" "$(bar $((sz*100/(e*1000000))))" "$mb" "$rate" "$eta"
     done
-    for m in "$d"/MANIFEST.tsv; do [ -e "$m" ] && awk -F'\t' 'NR>1{printf "SELESAI  %-18s %12s baris %8.1f MB\n",$1,$2,$3/1e6}' "$m"; done
+    for m in "$d"/MANIFEST.tsv; do [ -e "$m" ] && awk -F'\t' 'NR>1 && $1!="table"{printf "SELESAI  %-18s %12s baris %8.1f MB\n",$1,$2,$3/1e6}' "$m"; done
   done
   echo; echo "(bar = perkiraan kasar; angka 'diterima' pasti. Ctrl-C hanya menutup tampilan ini.)"
   [ "$running" -eq 0 ] && { echo; echo "Tidak ada proses ekspor yang berjalan."; break; }

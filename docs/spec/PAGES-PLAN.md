@@ -1,0 +1,54 @@
+---
+id: spec-pages-plan
+title: "Peta halaman Vektor Gauss v2 (Rust): 8 halaman dari 25 halaman produksi"
+type: spec
+status: current
+updated: 2026-12-10
+stage: "5"
+tags: [pages, navigation, ui, overlap, vg-web, design]
+aliases: []
+supersedes: []
+---
+
+# Peta halaman Vektor Gauss v2 (Rust)
+
+Status: **usulan** ([D-023](../DECISIONS.md#d-023-peta-halaman-v2-delapan-halaman-usulan)), menunggu persetujuan pemilik. Dasar: pemeriksaan situs produksi `vektorgauss.biz.id` pada 2026-12-10 (25 halaman dibaca lewat Chrome dalam sesi pemilik yang sudah masuk; hanya membaca) dan `PRD.md` bagian 5.
+
+## 1. Tumpang tindih yang ditemukan
+
+| Tumpang tindih | Bukti | Keputusan |
+|---|---|---|
+| `/today` dan `/market` | judul dan isi identik | Satu `Market`; `/today` dihapus |
+| Beranda `/` memuat ringkasan pasar, top movers, rotasi sektor, kalender, forward test, 7 kotak pola | tiap bagian sudah punya halaman sendiri | Beranda ramping (pencarian, satu baris pasar, setup hari ini, tautan) |
+| `/screener`, `/ranking`, kotak "Foreign net buy" di beranda | tabel sama (urut arus asing 1 minggu) | Satu `Screener` dengan tab |
+| `/movers` dan kotak Top movers | peringkat harga, nilai, volume sama | Tab "Pergerakan harga" di Screener |
+| `/track-record`, `/research`, `/risk-test` | tiga halaman bukti untuk pola yang sama | Satu `Evidence` (`/eval`) dengan tiga tab dan panel forward A/B/C |
+| `/inventory`, `/transaction-chart`, `/balance`, `/seasonality` | semuanya per saham dengan pemilih saham | Tab di `/stock/{ticker}` |
+| `/stalker`, `/dominant-broker` | per broker dan dominasi broker | Satu `Brokers` dengan dua tab |
+| `/rotation`, `/indices`, `/groups`, `/calendar` | struktur pasar | Tab di `Market` |
+| `/coverage`, `/health` | kesehatan dan kelengkapan data | Satu `System` |
+
+Ditunda: `/running-trade` (perekam tape Python, tahap 6), `/insider`, bagian fundamental `/research`, `/guide` dan `/search` (menjadi bagian beranda dan bantuan). Rute `/login` dan `/watchlist/*` menunggu keputusan akses ([D-022](../DECISIONS.md#d-022-akses-ke-vg-web-di-vps-usulan-menunggu-keputusan-pemilik)).
+
+## 2. Delapan halaman
+
+| # | Halaman | Isi | Data yang dibutuhkan | Di versi lokal sekarang |
+|---|---|---|---|---|
+| 1 | Today `/` | pencarian, satu baris pasar, jumlah A/B/C, setup B hari ini | `price_bars`, `signal_components`, `broker_levels` | ada (v0) |
+| 2 | Setups `/setups` | daftar A/B/C per sesi: lengan, status, zona, stop, 1R/2R, keadaan trigger | sama, plus `v2.setup_snapshot` | baru (tahap U4) |
+| 3 | Stock `/stock/{t}` | tab Overview, Broker flow (inventory, grafik transaksi), Setup dan bukti, Kepemilikan (KSEI), Musiman | `price_bars`, `broker_levels`; tab lain butuh `broker_flows_full` dan KSEI | sebagian |
+| 4 | Screener `/screener` | tab Setup, Asing, Broker, Pergerakan harga | kolom asing di `price_bars`; arus broker harian | belum (butuh ekspor) |
+| 5 | Market `/market` | tab Ringkasan, Sektor, Indeks, Kalender, Grup | `index_bars`, korporasi, sektor | belum (butuh ekspor) |
+| 6 | Brokers `/brokers` | tab Per broker, Dominasi | `broker_flows_full`, `broker_levels` | belum (butuh ekspor) |
+| 7 | Evidence `/eval` | tab Forward A/B/C, Track record, Uji tepi, Stop dan target; angka return ditahan sampai minimum | `v2.setup_snapshot`; riwayat pola dari Python | sebagian (hitungan saja) |
+| 8 | System `/system` | status perekam, kesehatan EOD, kelengkapan data | `v2.recorder_runs`, `trading_calendar` | sebagian (`/health`) |
+
+Rute lama (`/health`, `/today`, `/ranking`, `/movers`, dst.) menjawab alihan 301 ke tempat barunya.
+
+## 3. Sistem tampilan
+
+Satu modul (`crates/vg-web/src/ui.rs`): token warna dan jarak sebagai variabel CSS (gelap dan terang), angka `tabular-nums`, bilah samping 8 butir, spanduk sumber data, kepala halaman (judul, satu kalimat pertanyaan, tanggal sesi), komponen kartu angka, tabel (kolom pertama menempel), tab lewat `?tab=` tanpa JS, lencana status bukti, rentang pasti `[lo, hi]`, grafik SVG dari server, dan blok "Cara membaca" yang dilipat. Aturan tetap: semua nilai lewat `esc()`, tanpa angka return di `/eval`, tanpa saran beli atau jual, setiap angka berstatus bukti.
+
+## 4. Urutan
+
+U1 dokumen ini; U2 `ui.rs`; U3 pindahkan halaman yang ada; U4 `/setups`; U5 serah terima. Screener, Brokers, dan Market menyusul setelah ekspor data tambahan (kolom asing, arus broker harian, indeks) dan keputusan pemilik soal kuota feed arjum.

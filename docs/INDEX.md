@@ -3,7 +3,7 @@ id: index
 title: "Indeks dokumen dan cara mengambil informasi"
 type: status
 status: current
-updated: 2026-12-09
+updated: 2026-12-10
 stage: all
 tags: [index, map, retrieval, rag, aliases, how to search]
 aliases: []
@@ -36,6 +36,7 @@ Cara mengambil informasi proyek: jangan membaca semua dokumen, cari potongan yan
 | [ALGORITHMS](spec/ALGORITHMS.md) | spec | current | Rumus teknikal (C), setup (D), evaluasi (F) |
 | [RUST-DESIGN](spec/RUST-DESIGN.md) | spec | current | Arsitektur crate, data, urutan kerja, risiko, hasil tahap 0 |
 | [PRODUCTION-SPEC](spec/PRODUCTION-SPEC.md) | spec | current | Spesifikasi produksi Python selama masa transisi |
+| [PAGES-PLAN](spec/PAGES-PLAN.md) | spec | draft | Peta 8 halaman dari 25 halaman produksi, tumpang tindih, sistem tampilan |
 | [GAP-MATRIX](spec/GAP-MATRIX.md) | spec | historical | Matriks kesenjangan draf lama dan kode |
 | [FREQUENCY-ABC](studies/FREQUENCY-ABC.md) | study | current | Frekuensi lengan A/B/C, laju forward, asal data backfill |
 | [BROKER-LEVELS-2023-2024](studies/BROKER-LEVELS-2023-2024.md) | study | current | Cakupan tangga broker, sebaran `bpi3` |

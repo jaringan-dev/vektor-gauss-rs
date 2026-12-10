@@ -251,3 +251,9 @@ Paritas dengan Python: kepemilikan 484 pemeriksaan pada 12 saham, 0 beda (BUAT t
 **Temuan di produksi:** `vg/season.py` membuang hari di sekitar perubahan jumlah saham tetapi lalu menghitung return melompati celahnya, sehingga stock split terbaca sebagai kejatuhan (BBCA 2021-10-18: -79,4%). v2 tidak menghitung return yang melompati celah. Repo Python tidak diubah.
 
 Belum dibuat: insider filings, heat shading.
+
+## 2026-12-10: halaman Evidence
+
+Keputusan pemilik: `/eval` tetap tanpa angka return. Track record, uji tepi, dan stop/target pola produksi tidak disalin; tetap dibaca di sistem Python (tab Production patterns hanya menjelaskan).
+
+`/eval` sekarang: tab Forward A/B/C (sinyal B menuju 300, hari berisi B menuju 60, sesi forward dan late, daftar sesi tercatat, status pra-registrasi), uji tersegel (hitungan per kelompok, Inconclusive), pola produksi. Angka di sandbox lokal bukan bukti forward. Hitungan di halaman adalah sinyal tercatat; putusan memakai sinyal terukur (ada t+1 dan t+5), jadi bisa lebih sedikit.

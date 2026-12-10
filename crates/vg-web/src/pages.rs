@@ -116,8 +116,8 @@ pub struct System {
 
 pub struct EvalPage {
     pub registry_approved: bool,
-    pub snapshots: usize,
-    pub sessions: usize,
+    /// Newest first.
+    pub recorded: Vec<crate::evidence::Recorded>,
 }
 
 fn bn(v: Option<f64>) -> Cell {
@@ -1529,27 +1529,95 @@ pub fn system(ctx: &Ctx, h: &System) -> String {
 
 /// Return figures are never computed here: forward evidence comes only from the VPS recorder rows, evaluated by `vg-record eval` on a VPS export.
 pub fn eval(ctx: &Ctx, e: &EvalPage, tab: Option<&str>) -> String {
-    let items = [("forward", "Forward A/B/C"), ("sealed", "Sealed retrospective test")];
+    let items = [
+        ("forward", "Forward A/B/C"),
+        ("sealed", "Sealed retrospective test"),
+        ("patterns", "Production patterns"),
+    ];
     let (t, shown) = tabs("/eval", "", &items, tab);
     let mut s = t;
-    if shown == "sealed" {
-        s.push_str(
-            "<p>The sealed period 2025-01-01 to 2026-12-02 was opened once. Arm B had 153 signals and the result was <b>Inconclusive</b>. \
-It is not repeated and not used to tune anything (docs/registry/SEALED-TEST-1.md).</p>",
-        );
-        s.push_str(&badge("Inconclusive"));
-    } else {
-        s.push_str(&format!(
-            "<p>This database holds {} recorded snapshots over {} sessions. They are local and are <b>not</b> forward evidence.</p>\
-<p>Pre-registration (FORWARD-QUESTIONS-1): {}.</p>\
-<p><b>Returns withheld.</b> No return figure is shown on this page. The forward evaluation runs from the VPS export with <code>vg-record eval --tsv</code>, \
-and even there returns stay hidden until 300 B signals over 60 days.</p>",
-            e.snapshots,
-            e.sessions,
-            if e.registry_approved { "approved" } else { "not approved yet" }
-        ));
+    match shown {
+        "sealed" => s.push_str(&sealed_body()),
+        "patterns" => s.push_str(
+            "<p>The track record, edge test and stop and target test of the production patterns stay in the production system (Python). \
+They are not copied here: this version shows no return figure, and their data is not in the local sandbox.</p>\
+<p>They measure other rules. They say nothing about arms A, B and C, which stay <b>Not tested</b> until their own forward record is large enough.</p>",
+        ),
+        _ => s.push_str(&forward_body(e)),
     }
     ui::page(ctx, "Evaluation", "Do the arms have evidence yet?", &s)
+}
+
+fn forward_body(e: &EvalPage) -> String {
+    let p = crate::evidence::progress(&e.recorded);
+    let (min_b, min_days) = (vg_record::eval::MIN_SIGNALS, vg_record::eval::MIN_DAYS);
+    let mut s = format!("<p>{}</p>", badge("Not tested"));
+    s.push_str(&tiles(&[
+        tile("B signals", &p.b.to_string(), &format!("of {min_b} needed")),
+        tile(
+            "Days with a B signal",
+            &p.b_days.to_string(),
+            &format!("of {min_days} needed"),
+        ),
+        tile(
+            "Forward sessions",
+            &p.forward_sessions.to_string(),
+            &format!("{} late, not counted", p.late_sessions),
+        ),
+        tile("A / C signals", &format!("{} / {}", p.a, p.c), "forward sessions"),
+    ]));
+    s.push_str(&format!(
+        "<p><progress max=\"{min_b}\" value=\"{}\"></progress> {} of {min_b} B signals</p>",
+        p.b.min(min_b),
+        p.b
+    ));
+    s.push_str(&format!(
+        "<p><b>Returns withheld.</b> No return figure is shown on this page; <code>vg-record eval</code> holds them until both minimums are met. \
+Pre-registration (FORWARD-QUESTIONS-1): <b>{}</b>.</p><p>These counts come from this database. A local sandbox is <b>not</b> forward evidence.</p>",
+        if e.registry_approved { "approved" } else { "not approved yet" }
+    ));
+    let rows: Vec<Vec<Cell>> = e
+        .recorded
+        .iter()
+        .map(|r| {
+            vec![
+                Cell::link(&format!("/setups?date={}", r.session), &r.session),
+                Cell::text(&r.evidence),
+                Cell::text(&r.tickers.to_string()),
+                Cell::text(&r.a.to_string()),
+                Cell::text(&r.b.to_string()),
+                Cell::text(&r.c.to_string()),
+            ]
+        })
+        .collect();
+    s.push_str("<h2>Recorded sessions</h2>");
+    s.push_str(&table(&["Session", "Label", "Stocks", "A", "B", "C"], &rows));
+    s.push_str(&details(
+        "How to read",
+        "<p>A: flow ACCUMULATING and liquid. B: status PRIME. C: technical only. A row is forward only when it was written before 08:00 WIB the next day. \
+The minimum applies to signals that can be measured (a trade the next day and a close five sessions later), so the count used for the verdict can be lower than the count here.</p>\
+<p>Questions registered in the draft: B better than C, B better than A (the two primary ones); A better than all liquid stocks (secondary); the life cycle of B setups (descriptive).</p>",
+    ));
+    s
+}
+
+fn sealed_body() -> String {
+    let mut s = String::from(
+        "<p>The sealed period 2025-01-01 to 2026-12-02 was opened once. Arm B had 153 signals on 109 days, fewer than the 300 signals needed, so the result was <b>Inconclusive</b>. \
+It is not repeated and not used to tune anything (docs/registry/SEALED-TEST-1.md). It is retrospective, not forward evidence.</p>",
+    );
+    s.push_str(&badge("Inconclusive"));
+    let rows: Vec<Vec<Cell>> = [
+        ("Liquid universe", "85,563", "457"),
+        ("A (flow only)", "8,651", "457"),
+        ("B (PRIME)", "153", "109"),
+        ("C (technical only)", "1,696", "349"),
+    ]
+    .iter()
+    .map(|(g, n, d)| vec![Cell::text(g), Cell::text(n), Cell::text(d)])
+    .collect();
+    s.push_str(&table(&["Group", "Signals", "Days"], &rows));
+    s
 }
 
 pub fn not_found(ctx: &Ctx) -> String {
@@ -1676,28 +1744,28 @@ mod tests {
 
     #[test]
     fn eval_page_never_carries_return_figures() {
-        for tab in [None, Some("sealed")] {
-            let html = eval(
+        let page = |tab| {
+            eval(
                 &ctx(),
                 &EvalPage {
                     registry_approved: true,
-                    snapshots: 834,
-                    sessions: 1,
+                    recorded: vec![crate::evidence::Recorded {
+                        session: "2026-12-09".into(),
+                        evidence: EVIL.into(),
+                        tickers: 834,
+                        a: 23,
+                        b: 0,
+                        c: 0,
+                    }],
                 },
                 tab,
-            );
-            assert!(!ui::visible(&html).contains('%'));
+            )
+        };
+        for tab in [None, Some("sealed"), Some("patterns")] {
+            assert!(!ui::visible(&page(tab)).contains('%'), "{tab:?}");
         }
-        let f = eval(
-            &ctx(),
-            &EvalPage {
-                registry_approved: true,
-                snapshots: 834,
-                sessions: 1,
-            },
-            None,
-        );
-        assert!(f.contains("Returns withheld"));
+        assert!(page(None).contains("Returns withheld"));
+        assert!(!page(None).contains(EVIL));
     }
 
     #[test]

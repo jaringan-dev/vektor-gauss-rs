@@ -2,7 +2,7 @@
 
 use crate::pages::{self, Ladder, Run, SetupRow};
 use crate::ui::Ctx;
-use crate::{brokers, inventory, market, movers, ownership, retail, screener, season, setupscreen, stalker};
+use crate::{brokers, evidence, inventory, market, movers, ownership, retail, screener, season, setupscreen, stalker};
 use crate::{valid_date, valid_ticker};
 use vg_core::setup::{flow_state, FlowState};
 use vg_core::technical::{adjusted_series, compute_indicators};
@@ -1016,14 +1016,25 @@ fn system(src: &mut dyn Source, ctx: &Ctx) -> Result<String, String> {
 
 fn eval(src: &mut dyn Source, ctx: &Ctx, tab: Option<&str>) -> Result<String, String> {
     let reg = std::fs::read_to_string(forward::REGISTRY).unwrap_or_default();
+    let sql = "SELECT session_date::text, evidence, count(*), count(*) FILTER (WHERE arm_a), count(*) FILTER (WHERE arm_b), \
+count(*) FILTER (WHERE arm_c) FROM v2.setup_snapshot GROUP BY session_date, evidence ORDER BY session_date DESC, evidence";
+    let mut recorded = Vec::new();
+    for r in src.query(sql).map_err(err)? {
+        let n = |i: usize| -> Result<usize, String> { Ok(rows::f64_opt(&r[i]).map_err(err)?.unwrap_or(0.0) as usize) };
+        recorded.push(evidence::Recorded {
+            session: rows::text(&r[0]).map_err(err)?,
+            evidence: rows::text(&r[1]).map_err(err)?,
+            tickers: n(2)?,
+            a: n(3)?,
+            b: n(4)?,
+            c: n(5)?,
+        });
+    }
     Ok(pages::eval(
         ctx,
         &pages::EvalPage {
             registry_approved: forward::registry_approved(&reg),
-            snapshots: one(src, "SELECT count(*) FROM v2.setup_snapshot")?.parse().unwrap_or(0),
-            sessions: one(src, "SELECT count(DISTINCT session_date) FROM v2.setup_snapshot")?
-                .parse()
-                .unwrap_or(0),
+            recorded,
         },
         tab,
     ))
@@ -1117,6 +1128,11 @@ mod tests {
             let one = |v: &str| Ok(vec![vec![Some(v.to_string())]]);
             if sql.contains("current_database") {
                 one("vg_test")
+            } else if sql.contains("GROUP BY session_date, evidence") {
+                Ok(vec![["2026-12-09", "forward", "834", "23", "0", "0"]
+                    .iter()
+                    .map(|v| Some(v.to_string()))
+                    .collect()])
             } else if sql.contains("count(") {
                 one("834")
             } else if sql.contains("max(session_date)") {
@@ -1142,6 +1158,7 @@ mod tests {
             "/setups?arm=a&date=2026-12-09",
             "/eval",
             "/eval?tab=sealed",
+            "/eval?tab=patterns",
             "/?date=2026-12-09",
         ] {
             let (c, h) = get(u);
@@ -1184,7 +1201,9 @@ mod tests {
     fn eval_page_has_no_returns() {
         let (_, h) = get("/eval");
         assert!(h.contains("Returns withheld"));
-        assert!(!crate::ui::visible(&h).contains('%'));
+        for u in ["/eval", "/eval?tab=sealed", "/eval?tab=patterns"] {
+            assert!(!crate::ui::visible(&get(u).1).contains('%'), "{u}");
+        }
     }
 
     #[test]

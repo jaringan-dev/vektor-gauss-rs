@@ -21,7 +21,7 @@ local/vg web [PORT]     # http://127.0.0.1:8088/ ; needs VG_RO_URL (role vg_rec_
 | `/go?q=TICKER` | search box target, redirects to `/stock/TICKER` |
 | `/` | latest session: counts of arms A, B, C and the B setups with zone and stop |
 | `/stock/{TICKER}?date=YYYY-MM-DD&tab=overview\|flow\|evidence\|ownership\|season` (`years=5\|10\|12\|15`, `of=index`) | ownership (KSEI by month, holder counts, holders above 1%) and weekday/month seasonality; flow state, bpi3/overlap3, trend, arms, D.3 zone, technical indicators, 20-session flow history with ACCUMULATING streak, top 10 buyers and sellers, last 20 closes |
-| `/eval?tab=forward\|sealed` | counts only; **never a return figure** |
+| `/eval?tab=forward\|sealed\|patterns` | forward record of A/B/C against the minimum sample (300 B signals, 60 days), the sealed test, and where production pattern evidence lives; counts only, **never a return figure** |
 
 Rules: binds only 127.0.0.1 or [::1] (anything else exits with code 2); GET only; every dynamic value is escaped by `esc()`;
 ticker must match `^[A-Z0-9][A-Z0-9.-]{0,11}$`; no authentication, so it must not be put on the VPS before one exists.

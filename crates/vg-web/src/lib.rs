@@ -3,6 +3,7 @@
 
 pub mod app;
 pub mod brokers;
+pub mod evidence;
 pub mod inventory;
 pub mod market;
 pub mod movers;

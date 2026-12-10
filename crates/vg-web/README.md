@@ -9,7 +9,7 @@ local/vg web [PORT]     # http://127.0.0.1:8088/ ; needs VG_RO_URL (role vg_rec_
 | Path | Shows |
 |---|---|
 | `/setups?date=&arm=a\|b\|c` | tickers of the arm with status, flow, trend, zone (D.3), 1R and 2R levels |
-| `/system` | rows of the latest session, recorder runs (`/health` redirects here) |
+| `/system?tab=status\|coverage` (`days=30\|60\|120\|250`) | rows of the latest session and recorder runs; coverage per day and source with the codes absent from a partial or gap cell (`/health` redirects here) |
 | `/screener?tab=&date=&h=` | foreign flow (IDX accounts) and foreign/retail broker flow, 1 session or the 5 before it |
 | `/screener?tab=setup&date=&status=&state=&trend=&liquid=&sort=` | every traded stock with flow state, trend, setup status and arms, filtered; the default tab |
 | `/screener?tab=movers&date=&board=&liquid=&reg=` | the five daily price and activity rankings of a session; `/movers` redirects here |

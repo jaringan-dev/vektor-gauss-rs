@@ -2,9 +2,12 @@
 
 use crate::pages::{self, Ladder, Run, SetupRow};
 use crate::ui::Ctx;
-use crate::{brokers, evidence, inventory, market, movers, ownership, retail, screener, season, setupscreen, stalker};
+use crate::{
+    brokers, coverage, evidence, inventory, market, movers, ownership, retail, screener, season, setupscreen, stalker,
+};
 use crate::{valid_date, valid_ticker};
 use vg_core::setup::{flow_state, FlowState};
+use vg_core::technical::params::LIQUID_VALUE_IDR;
 use vg_core::technical::{adjusted_series, compute_indicators};
 use vg_db::{rows, Source};
 use vg_record::compute::{arm_counts, compute_rows, Row, HISTORY_CAP};
@@ -974,7 +977,104 @@ nonreg_value::float8, nonreg_frequency::float8, listed_shares::float8 FROM price
     Ok(out)
 }
 
-fn system(src: &mut dyn Source, ctx: &Ctx) -> Result<String, String> {
+/// Rows per day of one source since `from`. Table and column come from this list only, never from the request.
+fn source_table(key: &str) -> (&'static str, &'static str, &'static str) {
+    match key {
+        "price" => ("price_bars", "ticker", "count(*)"),
+        "index" => ("index_bars", "index_code", "count(DISTINCT index_code)"),
+        "broker" => ("broker_levels", "ticker", "count(DISTINCT ticker)"),
+        _ => ("signal_components", "ticker", "count(*)"),
+    }
+}
+
+fn day_counts(src: &mut dyn Source, sql: &str) -> Result<coverage::Counts, String> {
+    let mut out = coverage::Counts::new();
+    for r in src.query(sql).map_err(err)? {
+        out.insert(
+            rows::text(&r[0]).map_err(err)?,
+            rows::f64_opt(&r[1]).map_err(err)?.unwrap_or(0.0) as usize,
+        );
+    }
+    Ok(out)
+}
+
+fn codes_on(src: &mut dyn Source, key: &str, day: &str) -> Result<std::collections::BTreeSet<String>, String> {
+    let (table, column, _) = source_table(key);
+    let sql = format!("SELECT DISTINCT {column} FROM {table} WHERE session_date = DATE '{day}'");
+    src.query(&sql)
+        .map_err(err)?
+        .iter()
+        .map(|r| rows::text(&r[0]).map_err(err))
+        .collect()
+}
+
+fn coverage_tab(src: &mut dyn Source, query: &str) -> Result<pages::Coverage, String> {
+    let window = coverage::window(query_param(query, "days").as_deref());
+    let sql = format!("SELECT session_date::text FROM trading_calendar ORDER BY session_date DESC LIMIT {window}");
+    let mut days = Vec::new();
+    for r in src.query(&sql).map_err(err)? {
+        days.push(rows::text(&r[0]).map_err(err)?);
+    }
+    days.reverse();
+    let from = days.first().cloned().unwrap_or_else(|| "2000-01-01".into());
+    let liquid = day_counts(
+        src,
+        &format!(
+            "SELECT session_date::text, count(*) FROM price_bars WHERE session_date >= DATE '{from}' AND value > {LIQUID_VALUE_IDR} \
+GROUP BY session_date ORDER BY 1"
+        ),
+    )?;
+    let mut sources = Vec::new();
+    let mut all = Vec::new();
+    for (key, _) in coverage::SOURCES {
+        let (table, _, count) = source_table(key);
+        let counts = day_counts(
+            src,
+            &format!("SELECT session_date::text, {count} FROM {table} WHERE session_date >= DATE '{from}' GROUP BY session_date ORDER BY 1"),
+        )?;
+        let expected = if key == "broker" {
+            liquid.clone()
+        } else {
+            coverage::Counts::new()
+        };
+        sources.push(coverage::grid(&days, &counts, &expected));
+        all.push(counts);
+    }
+    // only a known source and a day that is in the grid reach the query
+    let asked = query_param(query, "source").and_then(|s| coverage::SOURCES.iter().position(|x| x.0 == s));
+    let day = query_param(query, "date").and_then(|d| days.iter().position(|x| *x == d));
+    let missing = match asked.zip(day) {
+        None => None,
+        Some((k, i)) => {
+            let key = coverage::SOURCES[k].0;
+            let reference = coverage::nearest_healthy(i, &days, &all[k], sources[k].baseline).cloned();
+            let names = match &reference {
+                Some(r) => coverage::missing(&codes_on(src, key, r)?, &codes_on(src, key, &days[i])?),
+                None => Vec::new(),
+            };
+            Some((key, days[i].clone(), reference, names))
+        }
+    };
+    Ok(pages::Coverage {
+        window,
+        days,
+        sources,
+        missing,
+    })
+}
+
+fn system(src: &mut dyn Source, ctx: &Ctx, query: &str) -> Result<String, String> {
+    if query_param(query, "tab").as_deref() == Some("coverage") {
+        return Ok(pages::system(
+            ctx,
+            &pages::System {
+                coverage: Some(coverage_tab(src, query)?),
+                latest_session: String::new(),
+                counts: Vec::new(),
+                runs: Vec::new(),
+            },
+        ));
+    }
     let latest = latest_session(src)?;
     let mut counts = Vec::new();
     for (label, table, extra) in [
@@ -1007,6 +1107,7 @@ fn system(src: &mut dyn Source, ctx: &Ctx) -> Result<String, String> {
     Ok(pages::system(
         ctx,
         &pages::System {
+            coverage: None,
             latest_session: latest,
             counts,
             runs,
@@ -1087,7 +1188,7 @@ pub fn route(src: &mut dyn Source, url: &str) -> (u16, String) {
         "/setups" => setups(src, &ctx_for("setups"), date, query_param(query, "arm").as_deref()).map(Some),
         "/screener" => screener_view(src, &ctx_for("screener"), date, query).map(Some),
         "/brokers" => brokers_view(src, &ctx_for("brokers"), date, query).map(Some),
-        "/system" => system(src, &ctx_for("system")).map(Some),
+        "/system" => system(src, &ctx_for("system"), query).map(Some),
         "/market" => market::view(src, &ctx_for("market"), query).map(Some),
         "/eval" => eval(src, &ctx_for("eval"), tab.as_deref()).map(Some),
         p if p.starts_with("/stock/") => {
@@ -1133,6 +1234,8 @@ mod tests {
                     .iter()
                     .map(|v| Some(v.to_string()))
                     .collect()])
+            } else if sql.contains("GROUP BY session_date ORDER BY 1") {
+                Ok(vec![])
             } else if sql.contains("count(") {
                 one("834")
             } else if sql.contains("max(session_date)") {
@@ -1159,6 +1262,8 @@ mod tests {
             "/eval",
             "/eval?tab=sealed",
             "/eval?tab=patterns",
+            "/system?tab=coverage",
+            "/system?tab=coverage&days=30&date=2026-12-09&source=price",
             "/?date=2026-12-09",
         ] {
             let (c, h) = get(u);

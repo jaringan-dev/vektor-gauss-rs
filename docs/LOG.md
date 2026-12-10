@@ -257,3 +257,9 @@ Belum dibuat: insider filings, heat shading.
 Keputusan pemilik: `/eval` tetap tanpa angka return. Track record, uji tepi, dan stop/target pola produksi tidak disalin; tetap dibaca di sistem Python (tab Production patterns hanya menjelaskan).
 
 `/eval` sekarang: tab Forward A/B/C (sinyal B menuju 300, hari berisi B menuju 60, sesi forward dan late, daftar sesi tercatat, status pra-registrasi), uji tersegel (hitungan per kelompok, Inconclusive), pola produksi. Angka di sandbox lokal bukan bukti forward. Hitungan di halaman adalah sinyal tercatat; putusan memakai sinyal terukur (ada t+1 dan t+5), jadi bisa lebih sedikit.
+
+## 2026-12-10: halaman System, tab Coverage
+
+`/system?tab=coverage`: baris per hari bursa dan sumber (harga, indeks, tangga broker, sinyal) untuk 30/60/120/250 hari, dinilai normal/partial/gap dengan aturan `web/coverage.py` produksi; sel yang tidak normal menampilkan kode yang hilang dibanding hari normal terdekat. Paritas dengan Python pada database lokal: 1.840 sel di empat jendela, 0 beda; daftar kode hilang pada 12 sel yang diambil sebagai contoh sama.
+
+Pada 250 hari, hanya Signals yang bertanda (83 partial, 13 gap): dinilai terhadap median, sedangkan tangga broker dinilai terhadap jumlah saham likuid hari itu. Bukan cakupan EOD produksi; kuota feed, disk, dan status pengumpulan tidak ada di v2 lokal.

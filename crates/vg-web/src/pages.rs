@@ -109,6 +109,8 @@ pub struct Brokers {
 }
 
 pub struct System {
+    /// Set for the Coverage tab; the other fields are then empty.
+    pub coverage: Option<Coverage>,
     pub latest_session: String,
     pub counts: Vec<(String, String)>,
     pub runs: Vec<Run>,
@@ -1496,8 +1498,112 @@ pub fn screener(ctx: &Ctx, p: &ScreenerPage) -> String {
     )
 }
 
+pub struct Coverage {
+    pub window: usize,
+    /// Oldest first.
+    pub days: Vec<String>,
+    /// In the order of `coverage::SOURCES`.
+    pub sources: Vec<crate::coverage::Source>,
+    /// The cell that was asked about: (source key, day, reference day, missing codes).
+    pub missing: Option<(&'static str, String, Option<String>, Vec<String>)>,
+}
+
+const SYSTEM_TABS: [(&str, &str); 2] = [("status", "Status"), ("coverage", "Coverage")];
+
+fn coverage_body(c: &Coverage) -> String {
+    use crate::coverage::{Level, SOURCES, WINDOWS};
+    let mut s = format!(
+        "<p>Last {} trading days: {}</p>",
+        c.days.len(),
+        WINDOWS
+            .iter()
+            .map(|w| if *w == c.window {
+                format!("<b>{w}</b>")
+            } else {
+                format!("<a href=\"/system?tab=coverage&amp;days={w}\">{w}</a>")
+            })
+            .collect::<Vec<_>>()
+            .join(" | ")
+    );
+    if let Some((key, day, reference, names)) = &c.missing {
+        let label = SOURCES.iter().find(|x| x.0 == *key).map_or(*key, |x| x.1);
+        s.push_str(&format!("<h2>{} on {}</h2>", esc(label), esc(day)));
+        match reference {
+            None => s.push_str("<p class=\"mute\">No normal day nearby to compare with.</p>"),
+            Some(r) => s.push_str(&format!(
+                "<p>{} codes present on {} are absent{}</p>",
+                names.len(),
+                esc(r),
+                if names.is_empty() {
+                    ".".to_string()
+                } else {
+                    format!(": {}", esc(&names.join(", ")))
+                }
+            )),
+        }
+    }
+    let summary: Vec<Vec<Cell>> = SOURCES
+        .iter()
+        .zip(&c.sources)
+        .map(|((_, label), g)| {
+            vec![
+                Cell::text(label),
+                Cell::text(&g.baseline.map_or("-".into(), |b| format!("{b:.0}"))),
+                Cell::text(g.start.as_deref().unwrap_or("-")),
+                Cell::text(&g.partial.to_string()),
+                Cell::text(&g.gap.to_string()),
+            ]
+        })
+        .collect();
+    s.push_str(&table(
+        &["Source", "Normal", "First day", "Partial days", "Gap days"],
+        &summary,
+    ));
+    let rows: Vec<Vec<Cell>> = c
+        .days
+        .iter()
+        .enumerate()
+        .rev()
+        .map(|(i, d)| {
+            let mut row = vec![Cell::text(d)];
+            for ((key, _), g) in SOURCES.iter().zip(&c.sources) {
+                let (level, n) = g.cells[i];
+                let href = format!("/system?tab=coverage&days={}&date={d}&source={key}", c.window);
+                row.push(match level {
+                    Level::Ok => Cell::text(&n.to_string()),
+                    Level::None => Cell::text("-"),
+                    Level::Partial => Cell::link(&href, &format!("partial {n}")),
+                    Level::Gap => Cell::link(&href, &format!("GAP {n}")),
+                });
+            }
+            row
+        })
+        .collect();
+    let mut head = vec!["Day"];
+    head.extend(SOURCES.iter().map(|x| x.1));
+    s.push_str(&table(&head, &rows));
+    s.push_str(&details("How to read", "<p>Normal is the median count from the first day with data. Below 90 percent of normal is partial, below half is a gap. The broker ladder is compared with the stocks that traded above Rp5 billion that day. Select a partial or gap cell to list what is absent compared with the nearest normal day. This is the data in this database only.</p>"));
+    s
+}
+
 pub fn system(ctx: &Ctx, h: &System) -> String {
-    let mut s = tiles(&[tile("Latest session", &h.latest_session, "in this database")]);
+    let (mut s, shown) = tabs(
+        "/system",
+        "",
+        &SYSTEM_TABS,
+        Some(if h.coverage.is_some() { "coverage" } else { "status" }),
+    );
+    if let Some(c) = &h.coverage {
+        debug_assert_eq!(shown, "coverage");
+        s.push_str(&coverage_body(c));
+        return ui::page(
+            ctx,
+            "System",
+            "Is the data here complete and is the recorder running?",
+            &s,
+        );
+    }
+    s.push_str(&tiles(&[tile("Latest session", &h.latest_session, "in this database")]));
     let counts: Vec<Vec<Cell>> = h
         .counts
         .iter()
@@ -1722,6 +1828,7 @@ mod tests {
         };
         assert!(!brokers(&ctx(), &br).contains("<img"));
         let h = System {
+            coverage: None,
             latest_session: EVIL.into(),
             counts: vec![(EVIL.into(), EVIL.into())],
             runs: vec![Run {

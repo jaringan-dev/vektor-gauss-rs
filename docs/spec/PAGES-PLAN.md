@@ -34,7 +34,7 @@ Ditunda: `/running-trade` (perekam tape Python, tahap 6), `/insider`, bagian fun
 
 | # | Halaman | Isi | Data yang dibutuhkan | Di versi lokal sekarang |
 |---|---|---|---|---|
-| 1 | Today `/` | pencarian, satu baris pasar, jumlah A/B/C, setup B hari ini | `price_bars`, `signal_components`, `broker_levels` | ada (v0) |
+| 1 | Today `/` | pencarian, satu baris pasar, jumlah A/B/C, setup B hari ini | `price_bars`, `signal_components`, `broker_levels` | jalan lokal (ditambah 10 saham lengan A terbesar dan peringatan bila flow sesi belum tersimpan) |
 | 2 | Setups `/setups` | daftar A/B/C per sesi: lengan, status, zona, stop, 1R/2R, keadaan trigger | sama, plus `v2.setup_snapshot` | baru (tahap U4) |
 | 3 | Stock `/stock/{t}` | tab Overview, Broker flow (inventory, grafik transaksi), Setup dan bukti, Kepemilikan (KSEI), Musiman | `price_bars`, `broker_levels`; tab lain butuh `broker_flows_full` dan KSEI | jalan lokal (lima tab, grafik harga dengan EMA20/50 dan grafik bpi3 60/120/250 sesi; grafik transaksi dan inventory di tab Broker flow) |
 | 4 | Screener `/screener` | tab Setup, Asing, Broker, Pergerakan harga | kolom asing di `price_bars`; arus broker harian | jalan lokal (empat tab) |

@@ -19,6 +19,11 @@ pub const TABS: [(&str, &str); 5] = [
     ("groups", "Groups"),
 ];
 
+/// The market line of the Summary tab, also shown on Today.
+pub(crate) fn headline(src: &mut dyn Source, session: &str) -> Result<String, String> {
+    summary::headline(src, session)
+}
+
 pub fn tab_of(raw: Option<&str>) -> &'static str {
     TABS.iter().map(|t| t.0).find(|k| Some(*k) == raw).unwrap_or(TABS[0].0)
 }

@@ -31,6 +31,12 @@ pub struct Overview {
     pub b: usize,
     pub c: usize,
     pub setups: Vec<SetupRow>,
+    /// Tickers of the session with stored broker flow.
+    pub with_flow: usize,
+    /// The market line (built by the Market page, already escaped).
+    pub market: String,
+    /// Largest arm A stocks by day value.
+    pub top_a: Vec<SetupRow>,
 }
 
 pub struct Ladder {
@@ -247,19 +253,36 @@ fn setup_table(rows: &[SetupRow], date: &str) -> String {
     )
 }
 
+/// Arm A stocks listed on Today, by day value.
+pub const TODAY_A_SHOWN: usize = 10;
+
 pub fn home(ctx: &Ctx, o: &Overview) -> String {
-    let mut s = tiles(&[
-        tile("Session", &o.session, &format!("{} tickers", o.tickers)),
+    let mut s = format!(
+        "<p class=\"mute\">Session {}: {} tickers, broker flow stored for {}. Latest price data in this database: {}.</p>",
+        esc(&o.session),
+        o.tickers,
+        o.with_flow,
+        esc(&o.latest_price_date)
+    );
+    if o.with_flow == 0 {
+        s.push_str("<p><b>No broker flow is stored for this session.</b> A and B cannot appear, so their zeros do not mean that no stock qualified.</p>");
+    }
+    s.push_str("<h2>Market</h2>");
+    s.push_str(&o.market);
+    s.push_str("<p><a href=\"/market\">More on the market</a></p><h2>Setups</h2>");
+    s.push_str(&tiles(&[
         tile("A: flow accumulating, liquid", &o.a.to_string(), ""),
         tile("B: PRIME", &o.b.to_string(), "B is inside A and C"),
         tile("C: technical only", &o.c.to_string(), ""),
-    ]);
-    s.push_str(&format!(
-        "<p class=\"mute\">Latest price data in this database: {}.</p>",
-        esc(&o.latest_price_date)
-    ));
+    ]));
     s.push_str("<h2>B setups of the session</h2>");
     s.push_str(&setup_table(&o.setups, &o.session));
+    s.push_str(&format!(
+        "<h2>Arm A, the largest by day value ({} of {})</h2>",
+        o.top_a.len(),
+        o.a
+    ));
+    s.push_str(&setup_table(&o.top_a, &o.session));
     s.push_str(&format!(
         "<p><a href=\"/setups?date={}\">All setups of the session</a></p>",
         esc(&o.session)
@@ -2010,8 +2033,14 @@ mod tests {
             b: 1,
             c: 1,
             setups: vec![row(EVIL)],
+            with_flow: 1,
+            market: String::new(),
+            top_a: vec![row(EVIL)],
         };
         assert!(!home(&ctx(), &o).contains("<img"));
+        assert!(!home(&ctx(), &o).contains("No broker flow is stored"));
+        // without stored flow the zeros are explained, not left to read as "nothing qualified"
+        assert!(home(&ctx(), &Overview { with_flow: 0, ..o }).contains("No broker flow is stored"));
         assert!(!setups(&ctx(), EVIL, EVIL, (1, 1, 1), &[row(EVIL)]).contains("<img"));
         let st = Stock {
             ticker: EVIL.into(),

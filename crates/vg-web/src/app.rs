@@ -55,12 +55,24 @@ fn home(src: &mut dyn Source, ctx: &Ctx, date: Option<&str>) -> Result<String, S
     let (inp, _) = load_inputs(src, session)?;
     let rows = compute_rows(&inp);
     let (a, b, c) = arm_counts(&rows);
+    let mut arm_a: Vec<&Row> = rows.iter().filter(|r| r.arm_a).collect();
+    arm_a.sort_by(|x, y| {
+        y.day_value
+            .unwrap_or(0.0)
+            .total_cmp(&x.day_value.unwrap_or(0.0))
+            .then_with(|| x.ticker.cmp(&y.ticker))
+    });
+    let top_a = arm_a.into_iter().take(pages::TODAY_A_SHOWN).map(row_of).collect();
+    let market = market::headline(src, &fmt(session))?;
     Ok(pages::home(
         ctx,
         &pages::Overview {
             session: fmt(session),
             latest_price_date: one(src, "SELECT max(session_date)::text FROM price_bars")?,
             tickers: rows.len(),
+            with_flow: rows.iter().filter(|r| r.bpi3.is_some()).count(),
+            market,
+            top_a,
             a,
             b,
             c,
@@ -1441,7 +1453,9 @@ mod tests {
                     .iter()
                     .map(|v| Some(v.to_string()))
                     .collect()])
-            } else if sql.contains("GROUP BY session_date ORDER BY 1") {
+            } else if sql.contains("GROUP BY session_date ORDER BY 1")
+                || sql.contains("count(*) FILTER (WHERE close > prev)")
+            {
                 Ok(vec![])
             } else if sql.contains("count(") {
                 one("834")

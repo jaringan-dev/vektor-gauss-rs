@@ -19,7 +19,7 @@ local/vg web [PORT]     # http://127.0.0.1:8088/ ; needs VG_RO_URL (role vg_rec_
 | `/brokers?tab=retail&sort=` | retail brokers' net per stock over the last 15 sessions, both sides; `/retail-flow` redirects here |
 | `/brokers?date=&min=` | stocks where one broker bought or sold over half of the day's value (same rules as production `dominant.py`, parity checked) |
 | `/go?q=TICKER` | search box target, redirects to `/stock/TICKER` |
-| `/` | latest session: counts of arms A, B, C and the B setups with zone and stop |
+| `/` | market line (as on `/market`), arm A/B/C counts, B setups, the 10 largest arm A by day value; warns when no broker flow is stored for the session |
 | `/stock/{TICKER}?date=YYYY-MM-DD&tab=overview\|flow\|evidence\|ownership\|season` (`n=60\|120\|250`, `years=5\|10\|12\|15`, `of=index`) | ownership (KSEI by month, holder counts, holders above 1%) and weekday/month seasonality; flow state, bpi3/overlap3, trend, arms, D.3 zone, price chart (close, EMA20, EMA50, adjusted) and technical indicators with definitions, flow history over `n` sessions with a bpi3 chart and ACCUMULATING streak, transaction chart (foreign, retail, institution, Sultan overlay; production `txchart.py` rules, complete tables only, up to the session shown) and broker inventory, top 10 buyers and sellers, last 20 closes |
 | `/eval?tab=forward\|sealed\|patterns` | forward record of A/B/C against the minimum sample (300 B signals, 60 days), the sealed test, and where production pattern evidence lives; counts only, **never a return figure** |
 

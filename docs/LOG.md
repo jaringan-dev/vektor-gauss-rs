@@ -299,3 +299,7 @@ Tab Overview: grafik harga disesuaikan dengan EMA20/50 (60, 120, atau 250 sesi; 
 ## 2026-12-12: grafik transaksi dan inventory di tab Broker flow (lokal)
 
 Aturan `txchart.py` produksi: grup asing, ritel, institusi per rumah broker, garis Sultan (3 pembeli bersih terbesar, dipilih sesudah kejadian), hanya tabel lengkap, hari tak lengkap jadi celah. Dibandingkan dengan modul Python pada data lokal yang sama: 32 kasus (8 saham, 60/120/250 sesi dan satu tanggal lama), 0 selisih. Grup "Zombi" tidak dibuat karena daftarnya di produksi kosong. Keduanya dibatasi sampai tanggal sesi yang ditampilkan.
+
+## 2026-12-12: halaman Today dilengkapi (lokal)
+
+Baris ringkasan pasar (kode yang sama dengan `/market`), jumlah A/B/C, setup B, dan 10 saham lengan A terbesar menurut nilai hari itu (tambahan di luar rencana halaman, karena daftar B sering kosong). Bila ringkasan broker sesi itu belum tersimpan, halaman mengatakan bahwa nol pada A dan B bukan berarti tidak ada yang lolos.

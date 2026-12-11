@@ -122,7 +122,7 @@ fn composite(src: &mut dyn Source, session: &str) -> Result<String, String> {
     Ok(tile("Jakarta Composite", &thousands(closes[0]), &notes.join(", ")))
 }
 
-fn headline(src: &mut dyn Source, session: &str) -> Result<String, String> {
+pub fn headline(src: &mut dyn Source, session: &str) -> Result<String, String> {
     let mut cells = vec![composite(src, session)?];
     let b = q(src, &format!("SELECT count(*) FILTER (WHERE close > prev), count(*) FILTER (WHERE close < prev), count(*) FILTER (WHERE close = prev), sum(value)::float8 FROM price_bars WHERE session_date = DATE '{session}' AND prev > 0 AND close > 0 AND value > 0"))?;
     if let Some(r) = b.first() {

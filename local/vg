@@ -175,7 +175,7 @@ cmd_record() {
 
 cmd_web() {
   loadenv
-  [ -x target/release/vg-web ] || cargo build -q --release -p vg-web
+  cargo build -q --release -p vg-web  # always: a stale binary would serve the old pages
   VG_WEB_ADDR="127.0.0.1:${1:-8088}" exec target/release/vg-web
 }
 

@@ -6,10 +6,11 @@ use crate::{
     brokers, coverage, evidence, inventory, market, movers, ownership, retail, screener, season, setupscreen, stalker,
 };
 use crate::{valid_date, valid_ticker};
+use vg_core::contracts::Date;
 use vg_core::setup::{flow_state, FlowState};
 use vg_core::technical::params::LIQUID_VALUE_IDR;
-use vg_core::technical::{adjusted_series, compute_indicators};
-use vg_db::{rows, Source};
+use vg_core::technical::{adjusted_series, compute_indicators, Indicators, PriceTrend, TechParams};
+use vg_db::{queries, rows, Source};
 use vg_record::compute::{arm_counts, compute_rows, Row, HISTORY_CAP};
 use vg_record::export::{fmt, parse_date};
 use vg_record::forward;
@@ -122,20 +123,132 @@ fn state_label(f: FlowState) -> &'static str {
 }
 
 /// Stored flow of one ticker for its last 20 sessions up to `date` (newest first) and the run of ACCUMULATING sessions ending at `date`.
-fn flow_history(src: &mut dyn Source, ticker: &str, date: &str) -> Result<(Vec<pages::FlowDay>, usize), String> {
+/// The last `window` sessions of the calendar up to the session shown, newest first. A session without a stored row stays in the
+/// list as UNKNOWN, so it ends the ACCUMULATING streak instead of being skipped.
+fn flow_history(
+    src: &mut dyn Source,
+    ticker: &str,
+    date: &str,
+    days: &[(Date, Option<f64>, Option<f64>)],
+) -> Result<(Vec<pages::FlowDay>, usize), String> {
+    let window = days.len();
     let sql = format!(
         "SELECT s.session_date::text, s.bpi3::float8, s.bpi_overlap3::float8 FROM signal_components s WHERE s.ticker = '{ticker}' AND s.session_date <= DATE '{date}' \
-AND s.session_date IN (SELECT session_date FROM trading_calendar WHERE session_date <= DATE '{date}' ORDER BY session_date DESC LIMIT 20) ORDER BY s.session_date DESC"
+AND s.session_date IN (SELECT session_date FROM trading_calendar WHERE session_date <= DATE '{date}' ORDER BY session_date DESC LIMIT {window})"
     );
-    let mut out = Vec::new();
+    let mut stored = std::collections::BTreeMap::new();
     for r in src.query(&sql).map_err(err)? {
         let b = rows::f64_opt(&r[1]).map_err(err)?;
         let o = rows::f64_opt(&r[2]).map_err(err)?.map(|v| v as usize);
-        let st = state_label(flow_state(b, o)).to_string();
-        out.push((rows::text(&r[0]).map_err(err)?, b, o, st));
+        stored.insert(rows::text(&r[0]).map_err(err)?, (b, o));
     }
-    let streak = out.iter().take_while(|x| x.3 == "ACCUMULATING").count();
+    let out: Vec<pages::FlowDay> = days
+        .iter()
+        .map(|(d, close, value)| {
+            let date = fmt(*d);
+            let (bpi3, overlap3) = stored.get(&date).copied().unwrap_or((None, None));
+            pages::FlowDay {
+                state: state_label(flow_state(bpi3, overlap3)).to_string(),
+                date,
+                bpi3,
+                overlap3,
+                close: *close,
+                value: *value,
+            }
+        })
+        .collect();
+    let streak = out.iter().take_while(|x| x.state == "ACCUMULATING").count();
     Ok((out, streak))
+}
+
+/// Close, EMA20 and EMA50 of the last `window` traded sessions. Each point runs the frozen indicator code on the history that ends
+/// there, so no formula is repeated here. Extra history is loaded so the averages are warmed up at the left edge.
+fn price_history(
+    src: &mut dyn Source,
+    ticker: &str,
+    session: Date,
+    window: usize,
+) -> Result<Vec<pages::ChartDay>, String> {
+    let mut cal: Vec<Date> = src
+        .query(&queries::calendar(session, window + HISTORY_CAP))
+        .map_err(err)?
+        .iter()
+        .map(|r| rows::date(&r[0]))
+        .collect::<Result<_, _>>()
+        .map_err(err)?;
+    cal.reverse();
+    let mut bars = std::collections::BTreeMap::new();
+    for r in src
+        .query(&format!("{} AND ticker = '{ticker}'", queries::bars(&cal)))
+        .map_err(err)?
+    {
+        bars.insert(rows::date(&r[1]).map_err(err)?, rows::bar(&r[2..17]).map_err(err)?);
+    }
+    let series = adjusted_series(&cal, &bars);
+    Ok((series.len().saturating_sub(window)..series.len())
+        .map(|i| {
+            let ind = compute_indicators(&series[..=i]);
+            pages::ChartDay {
+                date: fmt(series[i].date),
+                close: series[i].close,
+                ema20: ind.ema20,
+                ema50: ind.ema50,
+            }
+        })
+        .collect())
+}
+
+fn indicator_rows(i: &Indicators) -> Vec<pages::IndRow> {
+    let p = TechParams::default();
+    let price = |v: Option<f64>| v.map_or("-".into(), |x| format!("{x:.0}"));
+    let share = |v: Option<f64>| v.map_or("-".into(), |x| format!("{:.1}%", x * 100.0));
+    let row = |group: &str, name: &str, value: String, note: String| pages::IndRow {
+        group: group.into(),
+        name: name.into(),
+        value,
+        note,
+    };
+    let atr_share = match (i.atr14_ta, i.close) {
+        (Some(a), Some(c)) if c > 0.0 => Some(a / c),
+        _ => None,
+    };
+    let trend = match i.trend {
+        Some(PriceTrend::Up) => "UP",
+        Some(PriceTrend::Down) => "DOWN",
+        Some(PriceTrend::Side) => "SIDE",
+        None => "-",
+    };
+    vec![
+        row("Trend", "Trend", trend.into(), "UP: close above EMA20 above EMA50; DOWN: the reverse; otherwise SIDE".into()),
+        row("Trend", "Close (adjusted)", price(i.close), "Close of the session".into()),
+        row("Trend", "EMA20", price(i.ema20), format!("Exponential average of {} closes", p.ema_fast)),
+        row("Trend", "EMA50", price(i.ema50), format!("Exponential average of {} closes", p.ema_slow)),
+        row("Volatility", "ATR14", price(i.atr14_ta), "Mean of the last 14 true ranges, in rupiah".into()),
+        row("Volatility", "ATR14 / close", share(atr_share), "The same range as a share of the price".into()),
+        row("Volatility", "Bollinger width 20", share(i.bbw20), "Four standard deviations of 20 closes over their mean".into()),
+        row(
+            "Volatility",
+            "Squeeze (now / recent)",
+            format!("{} / {}", flag(i.squeeze), flag(i.squeeze_recent)),
+            format!(
+                "Width at or below the {:.0}th percentile of the previous {} sessions; recent: in the {} sessions before this one",
+                p.squeeze_percentile * 100.0,
+                p.squeeze_lookback,
+                p.squeeze_recent_days
+            ),
+        ),
+        row("Levels", "Resistance 20", price(i.r20), format!("Highest high of the {} sessions before this one", p.breakout_lookback)),
+        row("Levels", "Support 20", price(i.s20), format!("Lowest low of the {} sessions before this one", p.breakout_lookback)),
+        row("Levels", "Breakout", flag(i.breakout), "Close above resistance 20".into()),
+        row("Levels", "Extension (ATR)", pct(i.extension), "(close - EMA20) / ATR14".into()),
+        row("Levels", "Overextended", flag(i.overextended), format!("Extension of {} or more", p.overextended_atr)),
+        row(
+            "Volume",
+            "Up / down day volume",
+            format!("{} / {}", pct(i.up_vol_ratio), pct(i.down_vol_ratio)),
+            "Mean volume of up days and of down days over 20 sessions, each over the mean of all 20".into(),
+        ),
+    ]
 }
 
 /// None when the ticker has no row on that session.
@@ -165,34 +278,30 @@ fn stock(
                 .collect()
         })
         .unwrap_or_default();
-    let ind = inp.bars.get(ticker).map(|tb| {
-        compute_indicators(&adjusted_series(
+    let indicators = inp.bars.get(ticker).map_or_else(Vec::new, |tb| {
+        indicator_rows(&compute_indicators(&adjusted_series(
             &inp.cal[inp.cal.len().saturating_sub(HISTORY_CAP)..],
             tb,
-        ))
+        )))
     });
-    let indicators = ind.map_or_else(Vec::new, |i| {
-        vec![
-            ("EMA20".into(), pct(i.ema20)),
-            ("EMA50".into(), pct(i.ema50)),
-            ("ATR14".into(), pct(i.atr14_ta)),
-            ("Bollinger width 20".into(), pct(i.bbw20)),
-            (
-                "Squeeze (now / recent)".into(),
-                format!("{} / {}", flag(i.squeeze), flag(i.squeeze_recent)),
-            ),
-            ("Resistance 20".into(), pct(i.r20)),
-            ("Support 20".into(), pct(i.s20)),
-            ("Breakout".into(), flag(i.breakout)),
-            ("Extension (ATR)".into(), pct(i.extension)),
-            ("Overextended".into(), flag(i.overextended)),
-            (
-                "Up / down volume ratio".into(),
-                format!("{} / {}", pct(i.up_vol_ratio), pct(i.down_vol_ratio)),
-            ),
-        ]
-    });
-    let (flow_history, streak) = flow_history(src, ticker, &date)?;
+    let window = pages::clean_window(query_param(query, "n").as_deref());
+    let days: Vec<(Date, Option<f64>, Option<f64>)> = inp
+        .cal
+        .iter()
+        .rev()
+        .take(window)
+        .map(|d| {
+            let bar = inp.bars.get(ticker).and_then(|m| m.get(d));
+            (*d, bar.and_then(|b| b.close), bar.and_then(|b| b.value))
+        })
+        .collect();
+    let (flow_history, streak) = flow_history(src, ticker, &date, &days)?;
+    // the chart is only drawn on the first tab, which is also what an unknown tab falls back to
+    let chart = if matches!(tab, Some("flow" | "evidence" | "ownership" | "season")) {
+        Vec::new()
+    } else {
+        price_history(src, ticker, session, window)?
+    };
     // `ticker` matched a computed row above, so it is a stored stock code
     let ownership = (tab == Some("ownership"))
         .then(|| ownership_tab(src, ticker, &date))
@@ -217,6 +326,8 @@ fn stock(
             sellers: ladder(src, ticker, &date, 'S')?,
             history,
             indicators,
+            window,
+            chart,
             flow_history,
             streak,
             ownership,
@@ -1309,6 +1420,76 @@ mod tests {
         for u in ["/eval", "/eval?tab=sealed", "/eval?tab=patterns"] {
             assert!(!crate::ui::visible(&get(u).1).contains('%'), "{u}");
         }
+    }
+
+    /// One ticker with 300 traded sessions of rising prices and no stored flow.
+    struct Prices;
+
+    impl Source for Prices {
+        fn query(&mut self, sql: &str) -> Result<Rows, DbError> {
+            let day = |i: usize| format!("{}-{:02}-{:02}", 2025 + i / 336, 1 + i / 28 % 12, 1 + i % 28);
+            let limit = sql.rsplit("LIMIT ").next().and_then(|v| v.trim().parse::<usize>().ok());
+            if sql.contains("FROM trading_calendar") && !sql.contains("signal_components") {
+                Ok((0..300)
+                    .rev()
+                    .take(limit.unwrap_or(300))
+                    .map(|i| vec![Some(day(i))])
+                    .collect())
+            } else if sql.contains("FROM price_bars") && sql.contains("tradable_shares") {
+                Ok((0..300)
+                    .map(|i| {
+                        let c = 100 + i;
+                        let cells = [
+                            c,
+                            c - 1,
+                            c + 2,
+                            c - 2,
+                            1_000,
+                            1_000_000,
+                            0,
+                            0,
+                            0,
+                            10,
+                            0,
+                            0,
+                            1_000,
+                            1_000,
+                            0,
+                        ];
+                        [Some("AVIA".to_string()), Some(day(i))]
+                            .into_iter()
+                            .chain(cells.iter().map(|v| Some(v.to_string())))
+                            .collect()
+                    })
+                    .collect())
+            } else if sql.contains("count(") {
+                Ok(vec![vec![Some("1".into())]])
+            } else if sql.contains("current_database") {
+                Ok(vec![vec![Some("vg_test".into())]])
+            } else {
+                Ok(vec![])
+            }
+        }
+    }
+
+    #[test]
+    fn stock_chart_and_flow_history_follow_the_window() {
+        let get = |u: &str| route(&mut Prices, u);
+        let last = "2025-11-20";
+        let (c, h) = get(&format!("/stock/AVIA?date={last}"));
+        assert_eq!(c, 200, "{h}");
+        assert!(h.contains("120 traded sessions"), "{h}");
+        assert_eq!(h.matches("<polyline").count(), 3, "close, EMA20 and EMA50 all drawn");
+        assert!(get(&format!("/stock/AVIA?date={last}&n=60"))
+            .1
+            .contains("60 traded sessions"));
+        assert!(get(&format!("/stock/AVIA?date={last}&n=7"))
+            .1
+            .contains("120 traded sessions"));
+        let (_, flow) = get(&format!("/stock/AVIA?date={last}&tab=flow&n=60"));
+        assert!(flow.contains("Of the last 60 sessions"), "{flow}");
+        assert!(flow.contains("UNKNOWN 60"), "{flow}");
+        assert!(!flow.contains("<polyline"), "no price chart on the flow tab");
     }
 
     #[test]

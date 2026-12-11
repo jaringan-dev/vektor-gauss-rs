@@ -3,7 +3,7 @@ id: log
 title: "Catatan progres bertanggal (log)"
 type: log
 status: current
-updated: 2026-12-10
+updated: 2026-12-12
 stage: all
 tags: [progress, log, history, stages]
 aliases: [V2-PROGRESS.md]
@@ -291,3 +291,7 @@ Pemakaian hari kerja pada ekspor `feed_call_log`: sekitar 1.500 sampai 3.200, sa
 ## 2026-12-11: saham tidak likuid dimatikan di produksi
 
 `VG_ILLIQUID=0` di `.env` VPS. Pengambilan itu sudah berhenti karena disk < 10 GB, jadi tidak ada data tambahan yang hilang. Tape masih menyala.
+
+## 2026-12-12: halaman `/stock` dilengkapi (lokal)
+
+Tab Overview: grafik harga disesuaikan dengan EMA20/50 (60, 120, atau 250 sesi; tiap titik dari kode indikator beku) dan tabel indikator dikelompokkan beserta definisinya. Tab Broker flow: riwayat sepanjang jendela yang sama, grafik bpi3, jumlah per status, close dan nilai. Dua perbaikan: hitungan ACCUMULATING berurutan tidak lagi mentok di 20, dan sesi tanpa data kini memutus hitungan (dulu dilompati). `local/vg web` selalu membangun binary dulu (sebelumnya menyajikan versi lama).

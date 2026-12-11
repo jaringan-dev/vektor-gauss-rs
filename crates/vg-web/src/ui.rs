@@ -332,11 +332,119 @@ pub fn lines_chart(lines: &[(Vec<f64>, bool)]) -> String {
     s
 }
 
+/// Price lines over sessions (oldest first): (stroke, values). The y axis runs from the lowest to the highest value drawn, not from zero;
+/// a missing value breaks its line. Nothing is drawn for fewer than two sessions or without any value.
+pub fn price_chart(lines: &[(&str, Vec<Option<f64>>)], first: &str, last: &str) -> String {
+    let n = lines.iter().map(|l| l.1.len()).max().unwrap_or(0);
+    let all = lines
+        .iter()
+        .flat_map(|l| l.1.iter().flatten().copied())
+        .filter(|v| v.is_finite());
+    let (lo, hi) = all.fold((f64::MAX, f64::MIN), |(l, h), v| (l.min(v), h.max(v)));
+    if n < 2 || lo > hi {
+        return String::new();
+    }
+    let span = if hi > lo { hi - lo } else { 1.0 };
+    let (w, h) = (720.0, 260.0);
+    let x = |k: usize| k as f64 / (n - 1) as f64 * (w - 2.0) + 1.0;
+    let y = |v: f64| h - 24.0 - (v - lo) / span * (h - 40.0);
+    let mut s = format!("<svg class=\"chart\" width=\"100%\" viewBox=\"0 0 {w} {h}\" role=\"img\">");
+    for (stroke, vals) in lines {
+        let mut run: Vec<String> = Vec::new();
+        for (k, v) in vals
+            .iter()
+            .map(|v| v.filter(|x| x.is_finite()))
+            .chain([None])
+            .enumerate()
+        {
+            match v {
+                Some(v) => run.push(format!("{:.1},{:.1}", x(k), y(v))),
+                None if !run.is_empty() => {
+                    s.push_str(&format!(
+                        "<polyline fill=\"none\" stroke=\"{}\" stroke-width=\"1.6\" points=\"{}\"/>",
+                        esc(stroke),
+                        run.join(" ")
+                    ));
+                    run.clear();
+                }
+                None => {}
+            }
+        }
+    }
+    s.push_str(&format!(
+        "<g fill=\"currentColor\" fill-opacity=\".6\" font-size=\"11\"><text x=\"2\" y=\"11\">{hi:.0}</text><text x=\"2\" y=\"{0}\">{lo:.0}</text>\
+<text x=\"2\" y=\"{1}\">{2}</text><text x=\"{w}\" y=\"{1}\" text-anchor=\"end\">{3}</text></g></svg>",
+        h - 26.0,
+        h - 4.0,
+        esc(first),
+        esc(last)
+    ));
+    s
+}
+
+/// One bar per session (oldest first) around a zero line: (value, colour). A missing value leaves its slot empty.
+pub fn bar_chart(bars: &[(Option<f64>, &str)], first: &str, last: &str) -> String {
+    let max = bars
+        .iter()
+        .filter_map(|b| b.0)
+        .filter(|v| v.is_finite())
+        .fold(0.0f64, |m, v| m.max(v.abs()));
+    if bars.is_empty() || max == 0.0 {
+        return String::new();
+    }
+    let (w, h) = (720.0, 160.0);
+    let mid = (h - 16.0) / 2.0;
+    let slot = w / bars.len() as f64;
+    let mut s = format!(
+        "<svg class=\"chart\" width=\"100%\" viewBox=\"0 0 {w} {h}\" role=\"img\"><line x1=\"0\" x2=\"{w}\" y1=\"{mid}\" y2=\"{mid}\" stroke=\"currentColor\" stroke-opacity=\".35\"/>"
+    );
+    for (i, (v, colour)) in bars.iter().enumerate() {
+        let Some(v) = v.filter(|x| x.is_finite()) else { continue };
+        let len = v.abs() / max * (mid - 12.0);
+        let top = if v >= 0.0 { mid - len } else { mid };
+        s.push_str(&format!(
+            "<rect x=\"{:.1}\" y=\"{top:.1}\" width=\"{:.1}\" height=\"{len:.1}\" style=\"fill:{}\"/>",
+            i as f64 * slot + slot * 0.1,
+            slot * 0.8,
+            esc(colour)
+        ));
+    }
+    s.push_str(&format!(
+        "<g fill=\"currentColor\" fill-opacity=\".6\" font-size=\"11\"><text x=\"2\" y=\"11\">+{max:.3}</text><text x=\"2\" y=\"{0}\">{1}</text><text x=\"{w}\" y=\"{0}\" text-anchor=\"end\">{2}</text></g></svg>",
+        h - 4.0,
+        esc(first),
+        esc(last)
+    ));
+    s
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     const EVIL: &str = "<img src=x onerror=alert(1)>";
+
+    #[test]
+    fn price_chart_scales_to_the_data_and_breaks_at_gaps() {
+        let h = price_chart(
+            &[("red", vec![Some(100.0), Some(110.0), None, Some(120.0), Some(105.0)])],
+            "a",
+            EVIL,
+        );
+        assert_eq!(h.matches("<polyline").count(), 2, "{h}");
+        assert!(h.contains(">120</text>") && h.contains(">100</text>"), "{h}");
+        assert!(!h.contains("<img"), "{h}");
+        assert_eq!(price_chart(&[("red", vec![None, None])], "a", "b"), "");
+        assert_eq!(price_chart(&[("red", vec![Some(1.0)])], "a", "b"), "");
+    }
+
+    #[test]
+    fn bar_chart_draws_only_known_values() {
+        let h = bar_chart(&[(Some(0.2), "g"), (None, "g"), (Some(-0.4), "r")], "a", "b");
+        assert_eq!(h.matches("<rect").count(), 2, "{h}");
+        assert!(h.contains("+0.400"), "{h}");
+        assert_eq!(bar_chart(&[(None, "g")], "a", "b"), "");
+    }
 
     fn ctx() -> Ctx<'static> {
         Ctx {

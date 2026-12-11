@@ -1,7 +1,9 @@
 //! Page rendering on the shared `ui` components: plain structs in, HTML string out (no database, so every page is testable).
 
 use crate::esc;
-use crate::ui::{self, badge, details, sparkline, table, tabs, tile, tiles, Cell, Ctx};
+use crate::ui::{
+    self, badge, bar_chart, details, price_chart, sparkline, table, tabs, tile, tiles, Cell, Ctx, LINE_COLORS,
+};
 use vg_record::d5::zone_from;
 
 /// One ticker of a session as the lists show it.
@@ -38,8 +40,40 @@ pub struct Ladder {
     pub avg_price: Option<f64>,
 }
 
-/// (date, bpi3, overlap3, flow state)
-pub type FlowDay = (String, Option<f64>, Option<usize>, String);
+/// One session of the flow history; a session without stored flow has no figures and state UNKNOWN.
+pub struct FlowDay {
+    pub date: String,
+    pub bpi3: Option<f64>,
+    pub overlap3: Option<usize>,
+    pub state: String,
+    /// As stored (not adjusted).
+    pub close: Option<f64>,
+    pub value: Option<f64>,
+}
+
+/// One point of the price chart, on adjusted prices.
+pub struct ChartDay {
+    pub date: String,
+    pub close: f64,
+    pub ema20: Option<f64>,
+    pub ema50: Option<f64>,
+}
+
+pub struct IndRow {
+    pub group: String,
+    pub name: String,
+    pub value: String,
+    pub note: String,
+}
+
+/// Session windows offered on the Overview chart and the flow history; the second is the default.
+pub const STOCK_WINDOWS: [usize; 3] = [60, 120, 250];
+
+pub fn clean_window(raw: Option<&str>) -> usize {
+    raw.and_then(|v| v.parse().ok())
+        .filter(|n| STOCK_WINDOWS.contains(n))
+        .unwrap_or(STOCK_WINDOWS[1])
+}
 
 pub struct Stock {
     pub ticker: String,
@@ -52,8 +86,12 @@ pub struct Stock {
     pub sellers: Vec<Ladder>,
     /// Newest first: (date, close, value).
     pub history: Vec<(String, Option<f64>, Option<f64>)>,
-    /// Technical indicators of the session as (name, formatted value).
-    pub indicators: Vec<(String, String)>,
+    /// Technical indicators of the session, grouped.
+    pub indicators: Vec<IndRow>,
+    /// Sessions shown by the chart and the flow history.
+    pub window: usize,
+    /// Oldest first; filled for the Overview tab only.
+    pub chart: Vec<ChartDay>,
     /// Newest first.
     pub flow_history: Vec<FlowDay>,
     /// Consecutive sessions, up to the session shown, whose flow state was ACCUMULATING.
@@ -503,6 +541,20 @@ fn season_body(x: &Stock, t: &SeasonTab) -> String {
     s
 }
 
+fn window_links(x: &Stock, tab: &str) -> String {
+    let mut s = String::from("<div class=\"tabs\">");
+    for n in STOCK_WINDOWS {
+        s.push_str(&format!(
+            "<a class=\"{}\" href=\"/stock/{}?date={}&amp;tab={tab}&amp;n={n}\">{n} sessions</a>",
+            if n == x.window { "on" } else { "" },
+            esc(&x.ticker),
+            esc(&x.session)
+        ));
+    }
+    s.push_str("</div>");
+    s
+}
+
 pub fn stock(ctx: &Ctx, x: &Stock, tab: Option<&str>) -> String {
     let items = [
         ("overview", "Overview"),
@@ -520,26 +572,70 @@ pub fn stock(ctx: &Ctx, x: &Stock, tab: Option<&str>) -> String {
     let mut s = t;
     match shown {
         "flow" => {
+            s.push_str(&window_links(x, "flow"));
+            let at_least = if x.streak == x.flow_history.len() && x.streak > 0 {
+                "at least "
+            } else {
+                ""
+            };
             s.push_str(&format!(
-                "<p>Consecutive ACCUMULATING sessions up to {}: <b>{}</b>.</p>",
+                "<p>Consecutive ACCUMULATING sessions up to {}: <b>{at_least}{}</b>.</p>",
                 esc(&x.session),
                 x.streak
             ));
+            let count = |state: &str| x.flow_history.iter().filter(|d| d.state == state).count();
+            s.push_str(&format!(
+                "<p>Of the last {} sessions: ACCUMULATING {}, DISTRIBUTING {}, WASH {}, NEUTRAL {}, UNKNOWN {}.</p>",
+                x.flow_history.len(),
+                count("ACCUMULATING"),
+                count("DISTRIBUTING"),
+                count("WASH"),
+                count("NEUTRAL"),
+                count("UNKNOWN")
+            ));
+            let bars: Vec<(Option<f64>, &str)> = x
+                .flow_history
+                .iter()
+                .rev()
+                .map(|d| {
+                    let colour = match d.state.as_str() {
+                        "ACCUMULATING" => "var(--good)",
+                        "DISTRIBUTING" => "var(--bad)",
+                        _ => "var(--mute)",
+                    };
+                    (d.bpi3, colour)
+                })
+                .collect();
+            if let (Some(newest), Some(oldest)) = (x.flow_history.first(), x.flow_history.last()) {
+                s.push_str("<h2>bpi3 by session</h2>");
+                s.push_str(&bar_chart(&bars, &oldest.date, &newest.date));
+            }
+            s.push_str(&details(
+                "How to read",
+                "<p>bpi3 is the share of one day's value held by the top three buyers minus that of the top three sellers. A bar above zero means buying was more concentrated than selling. \
+Green marks ACCUMULATING and red DISTRIBUTING under the frozen 2.0.0 rules; grey is any other state; an empty slot is a session without stored flow. It describes the past and predicts nothing.</p>",
+            ));
+            s.push_str(&ladder("Top buyers", &x.buyers));
+            s.push_str(&ladder("Top sellers", &x.sellers));
             let rows: Vec<Vec<Cell>> = x
                 .flow_history
                 .iter()
-                .map(|(d, b3, ov, st)| {
+                .map(|d| {
                     vec![
-                        Cell::text(d),
-                        Cell::text(st),
-                        Cell::num(*b3, 3),
-                        Cell::text(&ov.map_or("-".into(), |v| v.to_string())),
+                        Cell::text(&d.date),
+                        Cell::text(&d.state),
+                        Cell::num(d.bpi3, 3),
+                        Cell::text(&d.overlap3.map_or("-".into(), |v| v.to_string())),
+                        Cell::num(d.close, 0),
+                        bn(d.value),
                     ]
                 })
                 .collect();
-            s.push_str(&table(&["Date", "State", "bpi3", "overlap3"], &rows));
-            s.push_str(&ladder("Top buyers", &x.buyers));
-            s.push_str(&ladder("Top sellers", &x.sellers));
+            s.push_str("<h2>Sessions</h2>");
+            s.push_str(&table(
+                &["Date", "State", "bpi3", "overlap3", "Close", "Value (Rp bn)"],
+                &rows,
+            ));
         }
         "ownership" => {
             if let Some(o) = &x.ownership {
@@ -593,19 +689,42 @@ Past tests of the production patterns say nothing about these arms.</p>",
                     &format!("squeeze recent {}, breakout {}", yn(x.squeeze_recent), yn(x.breakout)),
                 ),
             ]));
-            let closes: Vec<Option<f64>> = x.history.iter().rev().map(|h| h.1).collect();
-            s.push_str(&format!(
-                "<p>Close, last {} sessions: {}</p>",
-                closes.len(),
-                sparkline(&closes)
-            ));
+            s.push_str("<h2>Price</h2>");
+            s.push_str(&window_links(x, "overview"));
+            if let (Some(first), Some(last)) = (x.chart.first(), x.chart.last()) {
+                s.push_str(&price_chart(
+                    &[
+                        ("currentColor", x.chart.iter().map(|d| Some(d.close)).collect()),
+                        (LINE_COLORS[1], x.chart.iter().map(|d| d.ema20).collect()),
+                        (LINE_COLORS[2], x.chart.iter().map(|d| d.ema50).collect()),
+                    ],
+                    &first.date,
+                    &last.date,
+                ));
+                s.push_str(&format!(
+                    "<p class=\"mute\">{} traded sessions. Close, <span style=\"color:{}\">EMA20</span>, <span style=\"color:{}\">EMA50</span>. \
+Prices are adjusted for corporate actions, so older ones differ from the closes in the table below.</p>",
+                    x.chart.len(),
+                    LINE_COLORS[1],
+                    LINE_COLORS[2]
+                ));
+            } else {
+                s.push_str("<p class=\"mute\">No price history to draw.</p>");
+            }
             let ind: Vec<Vec<Cell>> = x
                 .indicators
                 .iter()
-                .map(|(k, v)| vec![Cell::text(k), Cell::text(v)])
+                .map(|i| {
+                    vec![
+                        Cell::text(&i.group),
+                        Cell::text(&i.name),
+                        Cell::text(&i.value),
+                        Cell::text(&i.note),
+                    ]
+                })
                 .collect();
             s.push_str("<h2>Technical indicators</h2>");
-            s.push_str(&table(&["Indicator", "Value"], &ind));
+            s.push_str(&table(&["Group", "Indicator", "Value", "Definition"], &ind));
             let hist: Vec<Vec<Cell>> = x
                 .history
                 .iter()
@@ -1801,8 +1920,35 @@ mod tests {
             }],
             sellers: vec![],
             history: vec![(EVIL.into(), None, None)],
-            indicators: vec![(EVIL.into(), EVIL.into())],
-            flow_history: vec![(EVIL.into(), None, None, EVIL.into())],
+            indicators: vec![IndRow {
+                group: EVIL.into(),
+                name: EVIL.into(),
+                value: EVIL.into(),
+                note: EVIL.into(),
+            }],
+            window: 60,
+            chart: vec![
+                ChartDay {
+                    date: EVIL.into(),
+                    close: 1.0,
+                    ema20: None,
+                    ema50: None,
+                },
+                ChartDay {
+                    date: EVIL.into(),
+                    close: 2.0,
+                    ema20: Some(1.5),
+                    ema50: None,
+                },
+            ],
+            flow_history: vec![FlowDay {
+                date: EVIL.into(),
+                bpi3: Some(0.1),
+                overlap3: None,
+                state: EVIL.into(),
+                close: None,
+                value: None,
+            }],
             streak: 0,
             ownership: None,
             season: None,

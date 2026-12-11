@@ -18,7 +18,14 @@ use vg_record::load::{err, load_inputs, one};
 
 pub fn banner(src: &mut dyn Source) -> String {
     let db = one(src, "SELECT current_database()").unwrap_or_else(|_| "?".into());
-    format!("LOCAL SANDBOX ({db}): not forward evidence. Read-only, no authentication, loopback only.")
+    // anything but the production database is a sandbox: a wrong guess must never call local rows evidence
+    if db == "vektorgauss" {
+        format!(
+            "SERVER ({db}): recorded data, read-only, reached through an ssh tunnel. Every figure stays Not tested."
+        )
+    } else {
+        format!("LOCAL SANDBOX ({db}): not forward evidence. Read-only, no authentication, loopback only.")
+    }
 }
 
 fn latest_session(src: &mut dyn Source) -> Result<String, String> {
@@ -101,14 +108,16 @@ fn setups(src: &mut dyn Source, ctx: &Ctx, date: Option<&str>, arm: Option<&str>
 
 fn ladder(src: &mut dyn Source, ticker: &str, date: &str, side: char) -> Result<Vec<Ladder>, String> {
     let sql = format!(
-        "SELECT l.broker_code, coalesce(n.broker_name, l.broker_name, ''), l.val::float8, l.avg_price::float8 FROM broker_levels l \
-LEFT JOIN local_broker_names n USING (broker_code) WHERE l.session_date = DATE '{date}' AND l.ticker = '{ticker}' AND l.side = '{side}' AND l.rank <= 10 ORDER BY l.rank"
+        "SELECT l.broker_code, coalesce(l.broker_name, ''), l.val::float8, l.avg_price::float8 FROM broker_levels l WHERE l.session_date = DATE '{date}' AND l.ticker = '{ticker}' AND l.side = '{side}' AND l.rank <= 10 ORDER BY l.rank"
     );
+    let names = names_map(src)?;
     let mut out = Vec::new();
     for r in src.query(&sql).map_err(err)? {
+        let code = rows::text(&r[0]).map_err(err)?;
+        let name = names.get(&code).cloned().or_else(|| r[1].clone()).unwrap_or_default();
         out.push(Ladder {
-            code: rows::text(&r[0]).map_err(err)?,
-            name: r[1].clone().unwrap_or_default(),
+            code,
+            name,
             val: rows::f64_opt(&r[2]).map_err(err)?,
             avg_price: rows::f64_opt(&r[3]).map_err(err)?,
         });
@@ -498,13 +507,7 @@ SELECT s::text FROM d WHERE s IS NOT NULL LIMIT 20",
             }
         }
     }
-    let mut names = std::collections::BTreeMap::new();
-    for r in src
-        .query("SELECT broker_code, coalesce(broker_name,'') FROM local_broker_names")
-        .map_err(err)?
-    {
-        names.insert(rows::text(&r[0]).map_err(err)?, r[1].clone().unwrap_or_default());
-    }
+    let names = names_map(src)?;
     let min_value = brokers::valid_min_value(min);
     let (stocks, incomplete) = brokers::shape(&flow_rows);
     let (buys, sells) = brokers::dominant(&stocks, min_value as f64);
@@ -546,12 +549,19 @@ fn date_list(days: &[String]) -> String {
         .join(", ")
 }
 
+/// Broker names: the sandbox has its own table; production keeps the name on each ladder row (the newest of the last 30 days).
 fn names_map(src: &mut dyn Source) -> Result<std::collections::BTreeMap<String, String>, String> {
+    let local = src
+        .query("SELECT coalesce(has_table_privilege(to_regclass('public.local_broker_names'), 'SELECT'), false)::text")
+        .map_err(err)?;
+    let sql = if local.first().and_then(|r| r[0].as_deref()) == Some("true") {
+        "SELECT broker_code, coalesce(broker_name,'') FROM local_broker_names"
+    } else {
+        "SELECT DISTINCT ON (broker_code) broker_code, broker_name FROM broker_levels \
+WHERE session_date > (SELECT max(session_date) FROM broker_levels) - 30 AND coalesce(broker_name,'') <> '' ORDER BY broker_code, session_date DESC"
+    };
     let mut names = std::collections::BTreeMap::new();
-    for r in src
-        .query("SELECT broker_code, coalesce(broker_name,'') FROM local_broker_names")
-        .map_err(err)?
-    {
+    for r in src.query(sql).map_err(err)? {
         names.insert(rows::text(&r[0]).map_err(err)?, r[1].clone().unwrap_or_default());
     }
     Ok(names)

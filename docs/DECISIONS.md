@@ -3,7 +3,7 @@ id: decisions
 title: "Log keputusan"
 type: decision
 status: current
-updated: 2026-12-10
+updated: 2026-12-12
 stage: all
 tags: [decisions, owner, rationale, adr]
 aliases: []
@@ -186,9 +186,9 @@ Keputusan D-021 (2026-12-10, pemilik meminta proyek bisa jalan lokal sebelum mig
 - Bukti: `local/README.md`, `crates/vg-web/`; paritas lokal dengan VPS: md5 seluruh 834 baris sesi 2026-12-09 identik.
 - Status: berlaku.
 
-## D-022 Akses ke `vg-web` di VPS: USULAN, menunggu keputusan pemilik
+## D-022 Akses ke `vg-web` di VPS: terowongan ssh
 
-Status: **usulan, belum diputuskan.** Tidak ada yang dipasang. Fakta VPS (dibaca 2026-12-10): Caddy menghadap internet di port 80 dan 443 untuk `vektorgauss.biz.id` dan meneruskan semuanya ke dashboard Python di `127.0.0.1:8787`; dashboard Python punya `auth.py` (login sesi bertanda tangan, Basic auth, pembatas percobaan gagal) dan sedang dalam mode `soft` (situs publik terbuka, halaman privat butuh login). Port 8088 bebas dan Postgres hanya di `127.0.0.1`.
+**Keputusan pemilik (2026-12-12): pilihan A, terowongan ssh.** Tidak ada yang dipasang. Fakta VPS (dibaca 2026-12-10): Caddy menghadap internet di port 80 dan 443 untuk `vektorgauss.biz.id` dan meneruskan semuanya ke dashboard Python di `127.0.0.1:8787`; dashboard Python punya `auth.py` (login sesi bertanda tangan, Basic auth, pembatas percobaan gagal) dan sedang dalam mode `soft` (situs publik terbuka, halaman privat butuh login). Port 8088 bebas dan Postgres hanya di `127.0.0.1`.
 
 Pilihan:
 - **A. Terowongan ssh saja (usulan awal).** `vg-web` jalan di VPS pada `127.0.0.1:8088` sebagai layanan systemd terpisah; pemilik membukanya dengan `ssh -L 8088:127.0.0.1:8088`. Tanpa kode autentikasi baru, tanpa permukaan serangan baru, tidak mengubah Caddy. Kurang: tidak bisa dibuka dari ponsel tanpa ssh.
@@ -202,7 +202,9 @@ Syarat sebelum `vg-web` boleh jalan di VPS, apa pun pilihannya:
 4. Pemeriksaan: `ss -ltn` menunjukkan hanya `127.0.0.1:8088`; `/eval` tetap tanpa angka return.
 
 - Rekomendasi: A sekarang, B bila pemilik ingin akses ponsel, C hanya bila perlu banyak pengguna.
-- Status: usulan.
+- Dikerjakan 2026-12-12 (kode, belum dipasang): server menolak `Host` yang bukan loopback (penangkal DNS rebinding), header CSP, nosniff, no-store, galat database tidak dikirim ke browser; spanduk menurut nama database; nama broker dari `broker_levels` bila tabel lokal tidak ada; `deploy/vg-web-v2.service`; `sql/v2_web_role.sql` (role `vg_web_ro` terpisah, karena `vg_rec_ro` hanya boleh membaca 4 tabel dan halaman membaca 16 ditambah 2 tabel `v2`). Semua 31 halaman dan tab diuji di sandbox dengan role berizin persis itu.
+- Tidak ada layar login: kunci ssh adalah autentikasinya. Memasang di belakang proksi publik memerlukan keputusan baru.
+- Status: berlaku (pemasangan menunggu izin).
 
 ## D-023 Peta halaman v2: delapan halaman
 

@@ -303,3 +303,7 @@ Aturan `txchart.py` produksi: grup asing, ritel, institusi per rumah broker, gar
 ## 2026-12-12: halaman Today dilengkapi (lokal)
 
 Baris ringkasan pasar (kode yang sama dengan `/market`), jumlah A/B/C, setup B, dan 10 saham lengan A terbesar menurut nilai hari itu (tambahan di luar rencana halaman, karena daftar B sering kosong). Bila ringkasan broker sesi itu belum tersimpan, halaman mengatakan bahwa nol pada A dan B bukan berarti tidak ada yang lolos.
+
+## 2026-12-12: `vg-web` disiapkan untuk VPS lewat terowongan ssh (belum dipasang)
+
+Keputusan D-022 = A. Ditemukan: role `vg_rec_ro` di VPS hanya boleh membaca 4 tabel, jadi dibuat berkas role `vg_web_ro` terpisah. Ujian dengan role berizin sempit menemukan satu halaman (`/brokers`) yang masih membaca tabel nama lokal; sudah diperbaiki. Tidak ada yang ditulis ke VPS.

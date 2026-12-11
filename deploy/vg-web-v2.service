@@ -1,0 +1,26 @@
+[Unit]
+Description=Vektor Gauss v2 read-only web pages (loopback only; reached through an ssh tunnel, D-022)
+Documentation=https://github.com/jaringan-dev/vektor-gauss-rs
+After=postgresql.service
+
+[Service]
+User=ubuntu
+# VG_RO_URL for role vg_web_ro (SELECT only), mode 600, not in git
+EnvironmentFile=/home/ubuntu/.vg-web.env
+Environment=VG_WEB_ADDR=127.0.0.1:8088
+ExecStart=/home/ubuntu/vg-web/vg-web
+Restart=on-failure
+RestartSec=10
+Nice=10
+IOSchedulingClass=idle
+CPUWeight=20
+MemoryMax=700M
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=read-only
+IPAddressDeny=any
+IPAddressAllow=localhost
+
+[Install]
+WantedBy=multi-user.target

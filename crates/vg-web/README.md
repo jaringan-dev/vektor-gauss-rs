@@ -26,3 +26,15 @@ local/vg web [PORT]     # http://127.0.0.1:8088/ ; needs VG_RO_URL (role vg_rec_
 Rules: binds only 127.0.0.1 or [::1] (anything else exits with code 2); GET only; every dynamic value is escaped by `esc()`;
 ticker must match `^[A-Z0-9][A-Z0-9.-]{0,11}$`; no authentication, so it must not be put on the VPS before one exists.
 Not a port of the 39 Python routes. The broker names come from the local table `local_broker_names`, which production does not have.
+
+## Di VPS (belum dipasang)
+
+Akses lewat terowongan ssh (D-022). Server hanya mendengar di `127.0.0.1:8088`; Caddy tidak diubah. Pemasangan, tiap langkah dengan izin pemilik:
+
+1. `psql -f sql/v2_web_role.sql` sebagai `postgres`, lalu pasang kata sandi `vg_web_ro` lewat stdin.
+2. Buat `/home/ubuntu/.vg-web.env` (mode 600) berisi `VG_RO_URL` untuk role itu.
+3. `cargo build --release -p vg-web --target x86_64-unknown-linux-musl`, salin biner ke `/home/ubuntu/vg-web/vg-web`.
+4. Salin `deploy/vg-web-v2.service` ke `/etc/systemd/system/` lalu `systemctl enable --now vg-web-v2` (nama `vg-web` sudah dipakai dashboard Python).
+5. Periksa: `ss -ltn` hanya menunjukkan `127.0.0.1:8088`; `/eval` tanpa angka return.
+
+Membuka dari laptop: `ssh -N -L 8088:127.0.0.1:8088 ubuntu@HOST`, lalu `http://127.0.0.1:8088/`.

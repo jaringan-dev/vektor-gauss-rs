@@ -1,5 +1,6 @@
 //! vg-web: local, read-only pages for Vektor Gauss v2 (stage 5, first slice). Rendering is pure (data in, HTML out) so it can be tested without a database.
-//! Every dynamic value goes through `esc`. The server (`main.rs`) binds loopback only and has no authentication: it must not be exposed before one exists.
+//! Every dynamic value goes through `esc`. The server (`main.rs`) binds loopback only and refuses other `Host` names. There is no login: on a server the only way in is an
+//! ssh tunnel (D-022), so the ssh key is the authentication. It must not be put behind a public proxy without a login of its own.
 
 pub mod app;
 pub mod brokers;
@@ -73,6 +74,28 @@ pub fn valid_date(s: &str) -> bool {
     y >= 1990 && (1..=dim).contains(&d)
 }
 
+/// True only when the `Host` header names the loopback interface. A web page on another name that resolves to 127.0.0.1 (DNS
+/// rebinding) sends its own name here and is refused. Any port is accepted: an ssh tunnel may use another local one.
+pub fn is_loopback_host(host: &str) -> bool {
+    let name = if let Some(rest) = host.strip_prefix("[::1]") {
+        if !(rest.is_empty() || rest.strip_prefix(':').is_some_and(is_port)) {
+            return false;
+        }
+        return true;
+    } else {
+        match host.split_once(':') {
+            Some((name, port)) if is_port(port) => name,
+            Some(_) => return false,
+            None => host,
+        }
+    };
+    name == "127.0.0.1" || name.eq_ignore_ascii_case("localhost")
+}
+
+fn is_port(p: &str) -> bool {
+    !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit())
+}
+
 /// True only for the loopback interface, the one address the server may bind.
 pub fn is_loopback_bind(addr: &str) -> bool {
     addr.starts_with("127.0.0.1:") || addr.starts_with("[::1]:")
@@ -129,6 +152,33 @@ mod tests {
             "２０２６-12-09",
         ] {
             assert!(!valid_date(bad), "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn only_loopback_host_headers() {
+        for ok in [
+            "127.0.0.1",
+            "127.0.0.1:8088",
+            "localhost:9000",
+            "LocalHost",
+            "[::1]:8088",
+            "[::1]",
+        ] {
+            assert!(is_loopback_host(ok), "{ok}");
+        }
+        for bad in [
+            "",
+            "evil.com",
+            "evil.com:8088",
+            "127.0.0.1.evil.com",
+            "localhost.evil.com:8088",
+            "127.0.0.1:8088@evil.com",
+            "127.0.0.1:",
+            "[::1]evil.com",
+            "0.0.0.0:8088",
+        ] {
+            assert!(!is_loopback_host(bad), "{bad}");
         }
     }
 

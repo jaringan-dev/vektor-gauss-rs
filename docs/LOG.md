@@ -307,3 +307,7 @@ Baris ringkasan pasar (kode yang sama dengan `/market`), jumlah A/B/C, setup B, 
 ## 2026-12-12: `vg-web` disiapkan untuk VPS lewat terowongan ssh (belum dipasang)
 
 Keputusan D-022 = A. Ditemukan: role `vg_rec_ro` di VPS hanya boleh membaca 4 tabel, jadi dibuat berkas role `vg_web_ro` terpisah. Ujian dengan role berizin sempit menemukan satu halaman (`/brokers`) yang masih membaca tabel nama lokal; sudah diperbaiki. Tidak ada yang ditulis ke VPS.
+
+## 2026-12-12: `vg-web` dipasang di VPS
+
+Role `vg_web_ro`, biner, layanan `vg-web-v2` (loopback). Terowongan `ssh -L` ditolak server, dibuat `local/vg-tunnel`. Halaman saham awalnya 16-27 detik karena kueri nama broker; diperbaiki jadi 1,8 detik. 27 halaman dan tab menjawab 200 lewat terowongan.

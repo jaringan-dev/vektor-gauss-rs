@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# Opens the server's vg-web (127.0.0.1:8088 there) on this laptop at http://127.0.0.1:${1:-18088}/ (D-022).
+# The server allows no ssh port forwarding (-L), so each connection runs `nc` over a normal ssh login instead; nothing on the server changes.
+# The ssh key is the only authentication. The port here is loopback only, and vg-web itself refuses any Host name but loopback.
+#   local/vg-tunnel [LOCAL_PORT]        VG_SERVER=user@host  VG_SSH_KEY=~/.ssh/vg_helipod
+set -eu
+PORT="${1:-18088}"
+SERVER="${VG_SERVER:-ubuntu@vektorgauss.biz.id}"
+KEY="${VG_SSH_KEY:-$HOME/.ssh/vg_helipod}"
+command -v socat >/dev/null || { echo "socat is needed (sudo apt install socat)"; exit 1; }
+SSH="ssh -i $KEY -o IdentitiesOnly=yes -o BatchMode=yes -o ControlMaster=auto -o ControlPath=$HOME/.ssh/vg-web-%C -o ControlPersist=120 $SERVER"
+$SSH true || { echo "cannot log in to $SERVER with $KEY"; exit 1; }
+echo "vg-web of the server: http://127.0.0.1:$PORT/   (Ctrl-C to close)"
+exec socat "TCP-LISTEN:$PORT,bind=127.0.0.1,reuseaddr,fork" "EXEC:$SSH nc 127.0.0.1 8088"

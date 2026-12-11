@@ -204,7 +204,8 @@ Syarat sebelum `vg-web` boleh jalan di VPS, apa pun pilihannya:
 - Rekomendasi: A sekarang, B bila pemilik ingin akses ponsel, C hanya bila perlu banyak pengguna.
 - Dikerjakan 2026-12-12 (kode, belum dipasang): server menolak `Host` yang bukan loopback (penangkal DNS rebinding), header CSP, nosniff, no-store, galat database tidak dikirim ke browser; spanduk menurut nama database; nama broker dari `broker_levels` bila tabel lokal tidak ada; `deploy/vg-web-v2.service`; `sql/v2_web_role.sql` (role `vg_web_ro` terpisah, karena `vg_rec_ro` hanya boleh membaca 4 tabel dan halaman membaca 16 ditambah 2 tabel `v2`). Semua 31 halaman dan tab diuji di sandbox dengan role berizin persis itu.
 - Tidak ada layar login: kunci ssh adalah autentikasinya. Memasang di belakang proksi publik memerlukan keputusan baru.
-- Status: berlaku (pemasangan menunggu izin).
+- Dipasang 2026-12-12: role `vg_web_ro` (SELECT saja, 18 tabel), biner musl di `~/vg-web/`, layanan `vg-web-v2` mendengar hanya di `127.0.0.1:8088`, tidak terjangkau dari internet. Server melarang `ssh -L` (`AllowTcpForwarding remote`, `01-vg-forwarding.conf`, tidak diubah), maka `local/vg-tunnel` memakai `socat` + `ssh ... nc` lewat login biasa. Kueri nama broker yang memindai 30 hari butuh 6 detik di server (halaman saham 16-27 detik); diganti 5 sesi terakhir lewat kalender (0,16 detik; halaman 1,8 detik).
+- Status: berlaku.
 
 ## D-023 Peta halaman v2: delapan halaman
 

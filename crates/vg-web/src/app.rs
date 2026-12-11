@@ -549,7 +549,7 @@ fn date_list(days: &[String]) -> String {
         .join(", ")
 }
 
-/// Broker names: the sandbox has its own table; production keeps the name on each ladder row (the newest of the last 30 days).
+/// Broker names: the sandbox has its own table; production keeps the name on each ladder row (the newest of the last 5 sessions; a wider scan took 6 s on the server).
 fn names_map(src: &mut dyn Source) -> Result<std::collections::BTreeMap<String, String>, String> {
     let local = src
         .query("SELECT coalesce(has_table_privilege(to_regclass('public.local_broker_names'), 'SELECT'), false)::text")
@@ -558,7 +558,8 @@ fn names_map(src: &mut dyn Source) -> Result<std::collections::BTreeMap<String, 
         "SELECT broker_code, coalesce(broker_name,'') FROM local_broker_names"
     } else {
         "SELECT DISTINCT ON (broker_code) broker_code, broker_name FROM broker_levels \
-WHERE session_date > (SELECT max(session_date) FROM broker_levels) - 30 AND coalesce(broker_name,'') <> '' ORDER BY broker_code, session_date DESC"
+WHERE session_date IN (SELECT session_date FROM trading_calendar WHERE session_date <= (SELECT max(session_date) FROM broker_levels) ORDER BY session_date DESC LIMIT 5) \
+AND coalesce(broker_name,'') <> '' ORDER BY broker_code, session_date DESC"
     };
     let mut names = std::collections::BTreeMap::new();
     for r in src.query(sql).map_err(err)? {
@@ -1549,7 +1550,11 @@ mod tests {
         fn query(&mut self, sql: &str) -> Result<Rows, DbError> {
             let day = |i: usize| format!("{}-{:02}-{:02}", 2025 + i / 336, 1 + i / 28 % 12, 1 + i % 28);
             let limit = sql.rsplit("LIMIT ").next().and_then(|v| v.trim().parse::<usize>().ok());
-            if sql.contains("FROM trading_calendar") && !sql.contains("signal_components") {
+            if sql.contains("has_table_privilege") {
+                Ok(vec![vec![Some("false".into())]])
+            } else if sql.contains("DISTINCT ON (broker_code)") {
+                Ok(vec![vec![Some("BK".into()), Some("MORGAN".into())]])
+            } else if sql.contains("FROM trading_calendar") && !sql.contains("signal_components") {
                 Ok((0..300)
                     .rev()
                     .take(limit.unwrap_or(300))

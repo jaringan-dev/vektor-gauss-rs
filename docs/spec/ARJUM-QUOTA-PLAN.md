@@ -3,7 +3,7 @@ id: spec-arjum-quota-plan
 title: "Rencana turun ke kuota arjum gratis (1.000 panggilan per hari), untuk ditinjau pemilik"
 type: spec
 status: current
-updated: 2026-12-10
+updated: 2026-12-11
 stage: "5"
 tags: [arjum, feed quota, production, plan, done details, backfill, deploy]
 aliases: []
@@ -12,7 +12,7 @@ supersedes: []
 
 # Rencana turun ke kuota arjum gratis
 
-**Status: kode sudah di-deploy (2026-12-10, `598a540`). Saklar di `.env` belum dimatikan: rencananya sekitar 28 sampai 30 Desember, kecuali paket diperpanjang.** Rencana ini hanya dipakai bila paket Supporter tidak diperpanjang. Paket berakhir sekitar **2027-01-02**; sesudahnya kuota 1.000 panggilan per hari. Yang diubah adalah produksi (repo `vektor-gauss`, VPS), sehingga tiap langkah perlu izin pemilik.
+**Status: kode sudah di-deploy (2026-12-10, `598a540`). `VG_ILLIQUID=0` sudah diisi 2026-12-11. `VG_DONE_DETAILS=0` belum: rencananya sekitar 28 sampai 30 Desember, kecuali paket diperpanjang.** Rencana ini hanya dipakai bila paket Supporter tidak diperpanjang. Paket berakhir sekitar **2027-01-02**; sesudahnya kuota 1.000 panggilan per hari. Yang diubah adalah produksi (repo `vektor-gauss`, VPS), sehingga tiap langkah perlu izin pemilik.
 
 ## 1. Perkiraan pemakaian sesudah perubahan
 

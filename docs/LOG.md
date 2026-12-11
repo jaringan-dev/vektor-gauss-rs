@@ -287,3 +287,7 @@ Pemakaian hari kerja pada ekspor `feed_call_log`: sekitar 1.500 sampai 3.200, sa
 ## 2026-12-10: saklar kuota dipasang di produksi
 
 `598a540` di VPS (3.780 tes lulus, `vg-web` dan `/healthz` sehat, dua pengingat crontab diganti). Perilaku belum berubah: tape dan saham tidak likuid masih diambil. Tersisa dari `ARJUM-QUOTA-PLAN.md`: dua baris `.env` sekitar 28 sampai 30 Desember.
+
+## 2026-12-11: saham tidak likuid dimatikan di produksi
+
+`VG_ILLIQUID=0` di `.env` VPS. Pengambilan itu sudah berhenti karena disk < 10 GB, jadi tidak ada data tambahan yang hilang. Tape masih menyala.

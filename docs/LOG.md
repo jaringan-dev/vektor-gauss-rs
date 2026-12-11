@@ -295,3 +295,7 @@ Pemakaian hari kerja pada ekspor `feed_call_log`: sekitar 1.500 sampai 3.200, sa
 ## 2026-12-12: halaman `/stock` dilengkapi (lokal)
 
 Tab Overview: grafik harga disesuaikan dengan EMA20/50 (60, 120, atau 250 sesi; tiap titik dari kode indikator beku) dan tabel indikator dikelompokkan beserta definisinya. Tab Broker flow: riwayat sepanjang jendela yang sama, grafik bpi3, jumlah per status, close dan nilai. Dua perbaikan: hitungan ACCUMULATING berurutan tidak lagi mentok di 20, dan sesi tanpa data kini memutus hitungan (dulu dilompati). `local/vg web` selalu membangun binary dulu (sebelumnya menyajikan versi lama).
+
+## 2026-12-12: grafik transaksi dan inventory di tab Broker flow (lokal)
+
+Aturan `txchart.py` produksi: grup asing, ritel, institusi per rumah broker, garis Sultan (3 pembeli bersih terbesar, dipilih sesudah kejadian), hanya tabel lengkap, hari tak lengkap jadi celah. Dibandingkan dengan modul Python pada data lokal yang sama: 32 kasus (8 saham, 60/120/250 sesi dan satu tanggal lama), 0 selisih. Grup "Zombi" tidak dibuat karena daftarnya di produksi kosong. Keduanya dibatasi sampai tanggal sesi yang ditampilkan.

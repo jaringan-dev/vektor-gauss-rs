@@ -5,7 +5,7 @@ use crate::ui::Ctx;
 use crate::{
     brokers, coverage, evidence, inventory, market, movers, ownership, retail, screener, season, setupscreen, stalker,
 };
-use crate::{valid_date, valid_ticker};
+use crate::{txchart, valid_date, valid_ticker};
 use vg_core::contracts::Date;
 use vg_core::setup::{flow_state, FlowState};
 use vg_core::technical::params::LIQUID_VALUE_IDR;
@@ -296,6 +296,9 @@ fn stock(
         })
         .collect();
     let (flow_history, streak) = flow_history(src, ticker, &date, &days)?;
+    let brokers = (tab == Some("flow"))
+        .then(|| stock_brokers(src, ticker, &date, window))
+        .transpose()?;
     // the chart is only drawn on the first tab, which is also what an unknown tab falls back to
     let chart = if matches!(tab, Some("flow" | "evidence" | "ownership" | "season")) {
         Vec::new()
@@ -330,6 +333,7 @@ fn stock(
             chart,
             flow_history,
             streak,
+            brokers,
             ownership,
             season,
         },
@@ -655,6 +659,170 @@ WHERE f.broker_code = '{broker}' AND f.session_date IN ({list}) GROUP BY f.ticke
     Ok(page)
 }
 
+/// One stock's broker tables over a period. `period`: its traded sessions since its first broker row (newest `sessions` of them, up to
+/// `upto`). `days`: those with a complete table (bought and sold within 1%), none when fewer than 80% of the stored days are complete.
+/// `rows` are indexed on `days`.
+struct BrokerPeriod {
+    period: Vec<String>,
+    stored: usize,
+    days: Vec<String>,
+    rows: Vec<inventory::DayRow>,
+}
+
+fn broker_period(
+    src: &mut dyn Source,
+    ticker: &str,
+    sessions: Option<usize>,
+    year_to_date: bool,
+    upto: Option<&str>,
+) -> Result<BrokerPeriod, String> {
+    let to = |column: &str| upto.map_or(String::new(), |d| format!(" AND {column} <= DATE '{d}'"));
+    let mut period: Vec<String> = src
+        .query(&format!(
+            "WITH first AS (SELECT min(session_date) AS f FROM broker_flows_full WHERE ticker = '{ticker}'), \
+d AS (SELECT p.session_date FROM price_bars p, first WHERE p.ticker = '{ticker}' AND p.session_date >= first.f AND p.volume > 0{} \
+UNION SELECT DISTINCT session_date FROM broker_flows_full WHERE ticker = '{ticker}'{}) \
+SELECT session_date::text FROM d ORDER BY session_date DESC LIMIT {}",
+            to("p.session_date"),
+            to("session_date"),
+            sessions.map_or("ALL".to_string(), |n| n.to_string())
+        ))
+        .map_err(err)?
+        .iter()
+        .filter_map(|r| r[0].clone())
+        .collect();
+    period.sort();
+    if year_to_date {
+        if let Some(last) = period.last().cloned() {
+            let from = format!("{}-01-01", &last[..4]);
+            period.retain(|d| *d >= from);
+        }
+    }
+    let mut out = BrokerPeriod {
+        period,
+        stored: 0,
+        days: Vec::new(),
+        rows: Vec::new(),
+    };
+    if out.period.is_empty() {
+        return Ok(out);
+    }
+    let got = src
+        .query(&format!(
+            "SELECT session_date::text, (sum(buy_val) > 0 AND abs(sum(buy_val) - sum(sell_val)) <= 0.01 * sum(buy_val))::text FROM broker_flows_full \
+WHERE ticker = '{ticker}' AND session_date IN ({}) GROUP BY session_date ORDER BY session_date",
+            date_list(&out.period)
+        ))
+        .map_err(err)?;
+    out.stored = got.len();
+    let days: Vec<String> = got
+        .iter()
+        .filter(|r| r[1].as_deref() == Some("true"))
+        .filter_map(|r| r[0].clone())
+        .collect();
+    if !inventory::keep_days(days.len(), got.len()) {
+        return Ok(out);
+    }
+    for r in src
+        .query(&format!(
+            "SELECT session_date::text, broker_code, buy_val::float8, sell_val::float8, buy_vol::float8, sell_vol::float8 FROM broker_flows_full WHERE ticker = '{ticker}' AND session_date IN ({})",
+            date_list(&days)
+        ))
+        .map_err(err)?
+    {
+        let d = rows::text(&r[0]).map_err(err)?;
+        if let Some(i) = days.iter().position(|x| *x == d) {
+            let f = |k: usize| rows::f64_opt(&r[k]).map(|v| v.unwrap_or(0.0)).map_err(err);
+            out.rows.push((i, rows::text(&r[1]).map_err(err)?, f(2)?, f(3)?, f(4)?, f(5)?));
+        }
+    }
+    out.days = days;
+    Ok(out)
+}
+
+/// The inventory lines of the five biggest net buyers and sellers over `days`.
+fn inventory_lines(
+    src: &mut dyn Source,
+    days: usize,
+    day_rows: &[inventory::DayRow],
+    lots: bool,
+    investor: &str,
+) -> Result<Vec<pages::InvLine>, String> {
+    let names = names_map(src)?;
+    let series = inventory::running(days, day_rows, lots, investor);
+    let (buyers, sellers) = inventory::pick(&series);
+    Ok(buyers
+        .iter()
+        .map(|c| (c, true))
+        .chain(sellers.iter().map(|c| (c, false)))
+        .map(|(code, buyer)| {
+            let sr = &series[code];
+            let on_side = if buyer { sr.days_up } else { sr.days_down };
+            pages::InvLine {
+                code: code.clone(),
+                name: names.get(code).cloned().unwrap_or_default(),
+                buyer,
+                foreign: sr.foreign,
+                steady: inventory::steady(on_side, sr.days, days),
+                last: *sr.vals.last().unwrap_or(&0.0),
+                on_side,
+                days: sr.days,
+                extreme: if buyer { sr.peak } else { sr.trough },
+                vals: sr.vals.clone(),
+            }
+        })
+        .collect())
+}
+
+/// Transaction chart and inventory of the Broker flow tab, over the same number of sessions, ending at the session shown.
+fn stock_brokers(src: &mut dyn Source, ticker: &str, date: &str, window: usize) -> Result<pages::StockBrokers, String> {
+    let got = broker_period(src, ticker, Some(window), false, Some(date))?;
+    let mut out = pages::StockBrokers {
+        n_period: got.period.len(),
+        stored: got.stored,
+        days: got.days.len(),
+        period: got.period,
+        closes: Vec::new(),
+        tx: None,
+        inventory: Vec::new(),
+    };
+    if got.days.is_empty() {
+        return Ok(out);
+    }
+    let at: std::collections::BTreeMap<&str, usize> =
+        out.period.iter().enumerate().map(|(i, d)| (d.as_str(), i)).collect();
+    let mut present = vec![false; out.period.len()];
+    for d in &got.days {
+        if let Some(i) = at.get(d.as_str()) {
+            present[*i] = true;
+        }
+    }
+    let mut closes = vec![None; out.period.len()];
+    for r in src
+        .query(&format!(
+            "SELECT session_date::text, close::float8 FROM price_bars WHERE ticker = '{ticker}' AND session_date IN ({})",
+            date_list(&out.period)
+        ))
+        .map_err(err)?
+    {
+        if let Some(i) = at.get(rows::text(&r[0]).map_err(err)?.as_str()) {
+            closes[*i] = rows::f64_opt(&r[1]).map_err(err)?;
+        }
+    }
+    let on_period: Vec<inventory::DayRow> = got
+        .rows
+        .iter()
+        .filter_map(|r| {
+            let i = *at.get(got.days[r.0].as_str())?;
+            Some((i, r.1.clone(), r.2, r.3, r.4, r.5))
+        })
+        .collect();
+    out.tx = Some(txchart::build(&present, &on_period));
+    out.closes = closes;
+    out.inventory = inventory_lines(src, got.days.len(), &got.rows, false, "all")?;
+    Ok(out)
+}
+
 fn inventory_page(
     src: &mut dyn Source,
     ticker: Option<&str>,
@@ -684,86 +852,14 @@ fn inventory_page(
         days: Vec::new(),
         lines: Vec::new(),
     };
-    // the stock's traded sessions: sessions with volume since its first broker row, plus every day that has broker rows
-    let mut period: Vec<String> = src
-        .query(&format!(
-            "WITH first AS (SELECT min(session_date) AS f FROM broker_flows_full WHERE ticker = '{ticker}'), \
-d AS (SELECT p.session_date FROM price_bars p, first WHERE p.ticker = '{ticker}' AND p.session_date >= first.f AND p.volume > 0 \
-UNION SELECT DISTINCT session_date FROM broker_flows_full WHERE ticker = '{ticker}') \
-SELECT session_date::text FROM d ORDER BY session_date DESC LIMIT {}",
-            n.map_or("ALL".to_string(), |n| n.to_string())
-        ))
-        .map_err(err)?
-        .iter()
-        .filter_map(|r| r[0].clone())
-        .collect();
-    period.sort();
-    if range == "YTD" {
-        if let Some(last) = period.last().cloned() {
-            let from = format!("{}-01-01", &last[..4]);
-            period.retain(|d| *d >= from);
-        }
-    }
-    page.n_period = period.len();
-    if period.is_empty() {
+    let got = broker_period(src, &ticker, n, range == "YTD", None)?;
+    page.n_period = got.period.len();
+    page.n_all = got.stored;
+    if got.days.is_empty() {
         return Ok(page);
     }
-    let got = src
-        .query(&format!(
-            "SELECT session_date::text, (sum(buy_val) > 0 AND abs(sum(buy_val) - sum(sell_val)) <= 0.01 * sum(buy_val))::text FROM broker_flows_full \
-WHERE ticker = '{ticker}' AND session_date IN ({}) GROUP BY session_date ORDER BY session_date",
-            date_list(&period)
-        ))
-        .map_err(err)?;
-    page.n_all = got.len();
-    let mut days: Vec<String> = got
-        .iter()
-        .filter(|r| r[1].as_deref() == Some("true"))
-        .filter_map(|r| r[0].clone())
-        .collect();
-    if !inventory::keep_days(days.len(), got.len()) {
-        days.clear();
-    }
-    if days.is_empty() {
-        return Ok(page);
-    }
-    let mut day_rows: Vec<inventory::DayRow> = Vec::new();
-    for r in src
-        .query(&format!(
-            "SELECT session_date::text, broker_code, buy_val::float8, sell_val::float8, buy_vol::float8, sell_vol::float8 FROM broker_flows_full WHERE ticker = '{ticker}' AND session_date IN ({})",
-            date_list(&days)
-        ))
-        .map_err(err)?
-    {
-        let d = rows::text(&r[0]).map_err(err)?;
-        if let Some(i) = days.iter().position(|x| *x == d) {
-            let f = |k: usize| rows::f64_opt(&r[k]).map(|v| v.unwrap_or(0.0)).map_err(err);
-            day_rows.push((i, rows::text(&r[1]).map_err(err)?, f(2)?, f(3)?, f(4)?, f(5)?));
-        }
-    }
-    let names = names_map(src)?;
-    let series = inventory::running(days.len(), &day_rows, lots, investor);
-    let (buyers, sellers) = inventory::pick(&series);
-    for (code, buyer) in buyers
-        .iter()
-        .map(|c| (c, true))
-        .chain(sellers.iter().map(|c| (c, false)))
-    {
-        let sr = &series[code];
-        let on_side = if buyer { sr.days_up } else { sr.days_down };
-        page.lines.push(pages::InvLine {
-            code: code.clone(),
-            name: names.get(code).cloned().unwrap_or_default(),
-            buyer,
-            foreign: sr.foreign,
-            steady: inventory::steady(on_side, sr.days, days.len()),
-            last: *sr.vals.last().unwrap_or(&0.0),
-            on_side,
-            days: sr.days,
-            extreme: if buyer { sr.peak } else { sr.trough },
-            vals: sr.vals.clone(),
-        });
-    }
+    let (days, day_rows) = (got.days, got.rows);
+    page.lines = inventory_lines(src, days.len(), &day_rows, lots, investor)?;
     page.days = days;
     Ok(page)
 }

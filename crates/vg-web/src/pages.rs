@@ -59,6 +59,20 @@ pub struct ChartDay {
     pub ema50: Option<f64>,
 }
 
+/// Broker tables of the stock over the window: the transaction chart (by group) and the inventory (by house).
+pub struct StockBrokers {
+    pub n_period: usize,
+    /// Sessions of the period that have broker rows.
+    pub stored: usize,
+    /// Sessions with a complete table.
+    pub days: usize,
+    pub period: Vec<String>,
+    pub closes: Vec<Option<f64>>,
+    pub tx: Option<crate::txchart::Tx>,
+    /// Over the complete sessions only.
+    pub inventory: Vec<InvLine>,
+}
+
 pub struct IndRow {
     pub group: String,
     pub name: String,
@@ -96,6 +110,8 @@ pub struct Stock {
     pub flow_history: Vec<FlowDay>,
     /// Consecutive sessions, up to the session shown, whose flow state was ACCUMULATING.
     pub streak: usize,
+    /// Loaded for the Broker flow tab only.
+    pub brokers: Option<StockBrokers>,
     /// Loaded only for its own tab.
     pub ownership: Option<Ownership>,
     pub season: Option<SeasonTab>,
@@ -541,6 +557,89 @@ fn season_body(x: &Stock, t: &SeasonTab) -> String {
     s
 }
 
+fn stock_brokers_body(x: &Stock, b: &StockBrokers) -> String {
+    let mut s = String::from("<h2>Transaction chart</h2>");
+    let Some(tx) = &b.tx else {
+        s.push_str(&format!(
+            "<p class=\"mute\">{}</p>",
+            if b.stored > 0 {
+                "Fewer than 80% of the days with broker rows have a complete table, so nothing is shown."
+            } else {
+                "No broker data for this stock in this database."
+            }
+        ));
+        return s;
+    };
+    let (first, last) = (
+        b.period.first().map_or("", |d| d.as_str()),
+        b.period.last().map_or("", |d| d.as_str()),
+    );
+    let gaps = if b.days < b.n_period {
+        " The others are gaps and their net is not counted."
+    } else {
+        ""
+    };
+    s.push_str(&format!(
+        "<p class=\"mute\">{} to {}: {} of {} traded sessions have a complete table.{gaps}</p>",
+        esc(first),
+        esc(last),
+        b.days,
+        b.n_period
+    ));
+    let mut lines: Vec<(Vec<f64>, bool)> = tx.groups.iter().map(|g| (g.clone(), false)).collect();
+    lines.push((tx.sultan.clone(), true));
+    s.push_str(&ui::lines_chart(&lines));
+    let end = |v: &[f64]| v.iter().rev().copied().find(|x| x.is_finite());
+    let swatch = |i: usize, label: &str| {
+        Cell::raw(format!(
+            "<span style=\"color:{}\">&#9632;</span> {}",
+            LINE_COLORS[i],
+            esc(label)
+        ))
+    };
+    let houses: Vec<String> = tx
+        .sultan_codes
+        .iter()
+        .map(|(c, v)| format!("{c} ({:+.1})", v / 1e9))
+        .collect();
+    let mut rows: Vec<Vec<Cell>> = crate::txchart::GROUPS
+        .iter()
+        .enumerate()
+        .map(|(i, name)| {
+            vec![
+                swatch(i, name),
+                Cell::num(end(&tx.groups[i]).map(|v| v / 1e9), 1),
+                Cell::text(""),
+            ]
+        })
+        .collect();
+    rows.push(vec![
+        swatch(3, "Sultan (dashed)"),
+        Cell::num(end(&tx.sultan).map(|v| v / 1e9), 1),
+        Cell::text(&houses.join(", ")),
+    ]);
+    s.push_str(&table(&["Group", "Net (Rp bn)", "Houses"], &rows));
+    s.push_str(&format!(
+        "<p class=\"mute\">Close, same sessions (as stored, not adjusted):</p>{}",
+        price_chart(&[("currentColor", b.closes.clone())], first, last)
+    ));
+    s.push_str(&details(
+        "How to read",
+        "<p>Each line adds up bought minus sold value from zero on the first day. A group is the house a trade went through, never the end client, so every group is an estimate. \
+Sultan is not a fourth group: it is the three houses that ended with the largest net purchase, picked after the fact, so it ends high by construction and says nothing about what comes next.</p>",
+    ));
+    if !b.inventory.is_empty() {
+        s.push_str("<h2>Broker inventory</h2>");
+        s.push_str(&format!(
+            "<p class=\"mute\">The five biggest net buyers and net sellers (Rp bn) over the {} complete sessions; incomplete days are left off this axis. <a href=\"/brokers?tab=inventory&amp;ticker={}\">Lots, investor filter and other periods (to the latest session)</a>.</p>",
+            b.days,
+            esc(&x.ticker)
+        ));
+        s.push_str(&inventory_view(&b.inventory, false));
+    }
+    s
+}
+
 fn window_links(x: &Stock, tab: &str) -> String {
     let mut s = String::from("<div class=\"tabs\">");
     for n in STOCK_WINDOWS {
@@ -615,6 +714,9 @@ pub fn stock(ctx: &Ctx, x: &Stock, tab: Option<&str>) -> String {
                 "<p>bpi3 is the share of one day's value held by the top three buyers minus that of the top three sellers. A bar above zero means buying was more concentrated than selling. \
 Green marks ACCUMULATING and red DISTRIBUTING under the frozen 2.0.0 rules; grey is any other state; an empty slot is a session without stored flow. It describes the past and predicts nothing.</p>",
             ));
+            if let Some(b) = &x.brokers {
+                s.push_str(&stock_brokers_body(x, b));
+            }
             s.push_str(&ladder("Top buyers", &x.buyers));
             s.push_str(&ladder("Top sellers", &x.sellers));
             let rows: Vec<Vec<Cell>> = x
@@ -1105,6 +1207,51 @@ pub struct InventoryPage {
     pub lines: Vec<InvLine>,
 }
 
+/// Running-net lines and their table.
+fn inventory_view(lines_in: &[InvLine], lots: bool) -> String {
+    let mut s = String::new();
+    let lines: Vec<(Vec<f64>, bool)> = lines_in.iter().map(|l| (l.vals.clone(), !l.buyer)).collect();
+    s.push_str(&ui::lines_chart(&lines));
+    let div = if lots { 1.0 } else { 1e9 };
+    let rows: Vec<Vec<Cell>> = lines_in
+        .iter()
+        .enumerate()
+        .map(|(i, l)| {
+            vec![
+                Cell::raw(format!(
+                    "<span style=\"color:{}\">&#9632;</span> {}",
+                    ui::LINE_COLORS[i % ui::LINE_COLORS.len()],
+                    esc(&format!("{} {}", l.code, l.name))
+                )),
+                Cell::text(if l.buyer { "Net buyer" } else { "Net seller" }),
+                Cell::text(if l.foreign { "Foreign" } else { "Domestic" }),
+                Cell::num(Some(l.last / div), if lots { 0 } else { 2 }),
+                Cell::text(&format!("{}/{}", l.on_side, l.days)),
+                Cell::num(Some(l.extreme / div), if lots { 0 } else { 2 }),
+                Cell::text(if l.steady { "steady" } else { "" }),
+            ]
+        })
+        .collect();
+    s.push_str(&table(
+        &[
+            "Broker",
+            "Side",
+            "House",
+            if lots { "Net (lots)" } else { "Net (Rp bn)" },
+            "Days on its side",
+            "Furthest (peak or trough)",
+            "",
+        ],
+        &rows,
+    ));
+    s.push_str(&details(
+        "How to read",
+        "<p>The running net of the five biggest net buyers (solid lines) and five biggest net sellers (dashed) from zero on the first day. It is what each house added or gave up while we watched, not its holding. \
+Steady: on its side on at least 70% of the sessions it traded and present on at least 60% of the sessions shown. Descriptive only: <b>Not tested</b>.</p>",
+    ));
+    s
+}
+
 pub fn inventory_body(p: &InventoryPage) -> String {
     let mut f = format!(
         "<form method=\"get\" action=\"/brokers\"><input type=\"hidden\" name=\"tab\" value=\"inventory\"><input name=\"ticker\" value=\"{}\" maxlength=\"4\" size=\"6\"> <select name=\"range\">",
@@ -1154,46 +1301,7 @@ pub fn inventory_body(p: &InventoryPage) -> String {
         p.n_period,
         p.n_period.saturating_sub(p.days.len())
     ));
-    let lines: Vec<(Vec<f64>, bool)> = p.lines.iter().map(|l| (l.vals.clone(), !l.buyer)).collect();
-    s.push_str(&ui::lines_chart(&lines));
-    let div = if p.lots { 1.0 } else { 1e9 };
-    let rows: Vec<Vec<Cell>> = p
-        .lines
-        .iter()
-        .enumerate()
-        .map(|(i, l)| {
-            vec![
-                Cell::raw(format!(
-                    "<span style=\"color:{}\">&#9632;</span> {}",
-                    ui::LINE_COLORS[i % ui::LINE_COLORS.len()],
-                    esc(&format!("{} {}", l.code, l.name))
-                )),
-                Cell::text(if l.buyer { "Net buyer" } else { "Net seller" }),
-                Cell::text(if l.foreign { "Foreign" } else { "Domestic" }),
-                Cell::num(Some(l.last / div), if p.lots { 0 } else { 2 }),
-                Cell::text(&format!("{}/{}", l.on_side, l.days)),
-                Cell::num(Some(l.extreme / div), if p.lots { 0 } else { 2 }),
-                Cell::text(if l.steady { "steady" } else { "" }),
-            ]
-        })
-        .collect();
-    s.push_str(&table(
-        &[
-            "Broker",
-            "Side",
-            "House",
-            if p.lots { "Net (lots)" } else { "Net (Rp bn)" },
-            "Days on its side",
-            "Furthest (peak or trough)",
-            "",
-        ],
-        &rows,
-    ));
-    s.push_str(&details(
-        "How to read",
-        "<p>The running net of the five biggest net buyers (solid lines) and five biggest net sellers (dashed) from zero on the first day. It is what each house added or gave up while we watched, not its holding. \
-Steady: on its side on at least 70% of the sessions it traded and present on at least 60% of the sessions shown. Descriptive only: <b>Not tested</b>.</p>",
-    ));
+    s.push_str(&inventory_view(&p.lines, p.lots));
     s
 }
 
@@ -1941,6 +2049,19 @@ mod tests {
                     ema50: None,
                 },
             ],
+            brokers: Some(StockBrokers {
+                n_period: 2,
+                stored: 2,
+                days: 2,
+                period: vec![EVIL.into(), EVIL.into()],
+                closes: vec![Some(1.0), Some(2.0)],
+                tx: Some(crate::txchart::Tx {
+                    groups: [vec![1.0, 2.0], vec![0.0, 1.0], vec![0.0, -1.0]],
+                    sultan: vec![1.0, 2.0],
+                    sultan_codes: vec![(EVIL.into(), 1.0)],
+                }),
+                inventory: vec![],
+            }),
             flow_history: vec![FlowDay {
                 date: EVIL.into(),
                 bpi3: Some(0.1),

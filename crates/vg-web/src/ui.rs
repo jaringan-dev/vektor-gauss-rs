@@ -315,18 +315,26 @@ pub fn lines_chart(lines: &[(Vec<f64>, bool)]) -> String {
     let y = |v: f64| h - 8.0 - (v - lo) / span * (h - 16.0);
     let mut s = format!("<svg class=\"chart\" width=\"100%\" viewBox=\"0 0 {w} {h}\" role=\"img\"><line x1=\"0\" x2=\"{w}\" y1=\"{0:.1}\" y2=\"{0:.1}\" stroke=\"currentColor\" stroke-opacity=\".35\" stroke-dasharray=\"2 3\"/>", y(0.0));
     for (i, (vals, dashed)) in lines.iter().enumerate() {
-        let pts: Vec<String> = vals
+        for run in vals
             .iter()
             .enumerate()
-            .filter(|(_, v)| v.is_finite())
-            .map(|(k, v)| format!("{:.1},{:.1}", k as f64 / (n - 1) as f64 * (w - 2.0) + 1.0, y(*v)))
-            .collect();
-        s.push_str(&format!(
-            "<polyline fill=\"none\" stroke=\"{}\" stroke-width=\"1.6\"{} points=\"{}\"/>",
-            LINE_COLORS[i % LINE_COLORS.len()],
-            if *dashed { " stroke-dasharray=\"5 3\"" } else { "" },
-            pts.join(" ")
-        ));
+            .collect::<Vec<_>>()
+            .split(|(_, v)| !v.is_finite())
+        {
+            if run.is_empty() {
+                continue;
+            }
+            let pts: Vec<String> = run
+                .iter()
+                .map(|(k, v)| format!("{:.1},{:.1}", *k as f64 / (n - 1) as f64 * (w - 2.0) + 1.0, y(**v)))
+                .collect();
+            s.push_str(&format!(
+                "<polyline fill=\"none\" stroke=\"{}\" stroke-width=\"1.6\"{} points=\"{}\"/>",
+                LINE_COLORS[i % LINE_COLORS.len()],
+                if *dashed { " stroke-dasharray=\"5 3\"" } else { "" },
+                pts.join(" ")
+            ));
+        }
     }
     s.push_str("</svg>");
     s

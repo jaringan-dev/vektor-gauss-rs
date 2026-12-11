@@ -15,6 +15,7 @@ pub mod screener;
 pub mod season;
 pub mod setupscreen;
 pub mod stalker;
+pub mod txchart;
 pub mod ui;
 
 /// HTML-escape text for element content and quoted attributes.

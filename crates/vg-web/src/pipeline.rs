@@ -11,6 +11,7 @@ pub const DATES: usize = 5;
 pub const FEED_DAYS: usize = 10;
 
 /// One `run_log` row, in the order the stages ran (oldest first).
+#[derive(Clone)]
 pub struct RunRow {
     pub date: String,
     pub phase: String,
@@ -86,10 +87,17 @@ pub fn build(runs: &[RunRow], feed: Vec<FeedDay>) -> Pipeline {
 }
 
 impl Pipeline {
-    /// (stages that ran on the newest date, of them ended badly)
-    pub fn latest_counts(&self) -> (usize, usize) {
-        let ran: Vec<&Outcome> = self.stages.iter().filter_map(|s| s.cells.first()?.as_ref()).collect();
+    /// (stages that ran on date column `i`, of them ended badly)
+    pub fn counts_at(&self, i: usize) -> (usize, usize) {
+        let ran: Vec<&Outcome> = self.stages.iter().filter_map(|s| s.cells.get(i)?.as_ref()).collect();
         (ran.len(), ran.iter().filter(|o| is_bad(&o.status)).count())
+    }
+
+    /// The newest date whose batch is complete enough to summarise: at least half as many stages as the fullest date. The newest date is
+    /// often only the 00:10 job early in the day, and "1 stage, 0 failed" there would read as a clean run.
+    pub fn reference(&self) -> Option<usize> {
+        let most = (0..self.dates.len()).map(|i| self.counts_at(i).0).max()?;
+        (0..self.dates.len()).find(|&i| self.counts_at(i).0 * 2 >= most && most > 0)
     }
 }
 
@@ -153,14 +161,29 @@ mod tests {
             ],
             vec![],
         );
-        assert_eq!(p.latest_counts(), (5, 2));
+        assert_eq!(p.counts_at(0), (5, 2));
         assert!(!is_bad("skipped") && !is_bad("deferred"));
+    }
+
+    #[test]
+    fn a_thin_newest_date_is_skipped_for_the_summary() {
+        let mut runs: Vec<RunRow> = (0..10)
+            .map(|i| run("2026-12-11", &format!("s{i}"), "ok", "1"))
+            .collect();
+        runs.push(run("2026-12-12", "s0", "ok", "0"));
+        let p = build(&runs, vec![]);
+        assert_eq!(p.dates[0], "2026-12-12");
+        assert_eq!(p.reference(), Some(1), "1 of 10 stages is not a finished batch");
+        let mut full = runs.clone();
+        full.extend((1..6).map(|i| run("2026-12-12", &format!("s{i}"), "ok", "1")));
+        assert_eq!(build(&full, vec![]).reference(), Some(0), "6 of 10 is enough");
     }
 
     #[test]
     fn empty_log_gives_an_empty_page_model() {
         let p = build(&[], vec![]);
         assert!(p.dates.is_empty() && p.stages.is_empty());
-        assert_eq!(p.latest_counts(), (0, 0));
+        assert_eq!(p.counts_at(0), (0, 0));
+        assert_eq!(p.reference(), None);
     }
 }

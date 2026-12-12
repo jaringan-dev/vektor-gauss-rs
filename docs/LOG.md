@@ -315,3 +315,7 @@ Role `vg_web_ro`, biner, layanan `vg-web-v2` (loopback). Terowongan `ssh -L` dit
 ## 2026-12-12: tab Pipeline di System
 
 Status tiap tahap batch malam (5 tanggal terakhir) dan panggilan feed per hari, dibaca dari `run_log` dan `feed_call_log` (teks galat tidak dibaca). Lokal: `local/vg load-pipeline`. Di VPS butuh `sql/v2_web_role_pipeline.sql` untuk role `vg_web_ro`; belum dijalankan. Tahap `collect_corpactions` mencatat tanggal akhir tahun, jadi tanggal sesudah hari ini disembunyikan.
+
+## 2026-12-12: pemeriksaan tampilan di Chrome, tiga perbaikan
+
+Dilihat di Chrome lewat terowongan (data server, tema terang dan gelap, jendela 640 px). Diperbaiki: lebar halaman 1100 ke 1500 px (kolom Evidence di Setups terpotong; paragraf tetap dibatasi 96 karakter), judul tab tanpa "(local)", dan kartu Pipeline memakai batch lengkap terakhir (tanggal terbaru sering baru berisi job 00:10, jadi "1 tahap, 0 gagal" menyesatkan). Belum dipasang di VPS.

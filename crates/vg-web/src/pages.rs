@@ -1767,10 +1767,16 @@ fn pipeline_body(p: &Option<crate::pipeline::Pipeline>) -> String {
     let Some(p) = p else {
         return "<p class=\"mute\">This database has no stage log (<code>run_log</code>) or feed log (<code>feed_call_log</code>) to read.</p>".into();
     };
-    let (ran, bad) = p.latest_counts();
-    let newest = p.dates.first().map_or("-", String::as_str);
+    let col = p.reference().unwrap_or(0);
+    let (ran, bad) = p.counts_at(col);
+    let newest = p.dates.get(col).map_or("-", String::as_str);
+    let note = if col > 0 {
+        "newer dates are not finished"
+    } else {
+        "in the stage log"
+    };
     let mut s = tiles(&[
-        tile("Newest batch date", newest, "in the stage log"),
+        tile("Newest finished batch", newest, note),
         tile("Stages that ran", &ran.to_string(), "on that date"),
         tile("Ended badly", &bad.to_string(), "error or blocked"),
     ]);

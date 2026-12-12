@@ -6,6 +6,7 @@ pub mod app;
 pub mod brokers;
 pub mod coverage;
 pub mod evidence;
+pub mod insider;
 pub mod inventory;
 pub mod market;
 pub mod movers;

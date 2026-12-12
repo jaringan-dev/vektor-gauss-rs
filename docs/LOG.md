@@ -319,3 +319,7 @@ Status tiap tahap batch malam (5 tanggal terakhir) dan panggilan feed per hari, 
 ## 2026-12-12: pemeriksaan tampilan di Chrome, tiga perbaikan
 
 Dilihat di Chrome lewat terowongan (data server, tema terang dan gelap, jendela 640 px). Diperbaiki: lebar halaman 1100 ke 1500 px (kolom Evidence di Setups terpotong; paragraf tetap dibatasi 96 karakter), judul tab tanpa "(local)", dan kartu Pipeline memakai batch lengkap terakhir (tanggal terbaru sering baru berisi job 00:10, jadi "1 tahap, 0 gagal" menyesatkan). Belum dipasang di VPS.
+
+## 2026-12-12: tab Insider di Screener
+
+`/insider` produksi menjadi tab Insider filings di Screener (bukan halaman kesembilan, D-023 tetap delapan halaman). Sumber: `disclosure_holdings` dan `disclosure_filings`; aturan non-pasar memakai `non_market_reason` yang sudah ada di vg-core. Dibandingkan dengan modul Python `insider.py` pada data lokal 10 Nov-9 Des: 989 baris, 132 saham, 884 tampil, 105 tersembunyi, serta filter beli+direksi 413/67/380/33, baris pertama dan total per saham sama. Tautan dari tab Kepemilikan di halaman saham. Lokal: `local/vg load-market` (kini memuat `disclosure_holdings` dan `pdf_url`). Di VPS role `vg_web_ro` perlu `GRANT SELECT ON disclosure_holdings` (`sql/v2_web_role_insider.sql`), belum dijalankan.

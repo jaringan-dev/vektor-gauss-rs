@@ -28,7 +28,7 @@ Status: **disetujui pemilik 2026-12-10** ([D-023](../DECISIONS.md#d-023-peta-hal
 | `/rotation`, `/indices`, `/groups`, `/calendar` | struktur pasar | Tab di `Market` |
 | `/coverage`, `/health` | kesehatan dan kelengkapan data | Satu `System` |
 
-Ditunda: `/running-trade` (perekam tape Python, tahap 6), `/insider`, bagian fundamental `/research`, `/guide` dan `/search` (menjadi bagian beranda dan bantuan). Rute `/login` dan `/watchlist/*` menunggu keputusan akses ([D-022](../DECISIONS.md#d-022-akses-ke-vg-web-di-vps-terowongan-ssh)).
+Ditunda: `/running-trade` (perekam tape Python, tahap 6), bagian fundamental `/research`, `/guide` dan `/search` (menjadi bagian beranda dan bantuan). Rute `/login` dan `/watchlist/*` menunggu keputusan akses ([D-022](../DECISIONS.md#d-022-akses-ke-vg-web-di-vps-terowongan-ssh)).
 
 ## 2. Delapan halaman
 
@@ -37,7 +37,7 @@ Ditunda: `/running-trade` (perekam tape Python, tahap 6), `/insider`, bagian fun
 | 1 | Today `/` | pencarian, satu baris pasar, jumlah A/B/C, setup B hari ini | `price_bars`, `signal_components`, `broker_levels` | jalan lokal (ditambah 10 saham lengan A terbesar dan peringatan bila flow sesi belum tersimpan) |
 | 2 | Setups `/setups` | daftar A/B/C per sesi: lengan, status, zona, stop, 1R/2R, keadaan trigger | sama, plus `v2.setup_snapshot` | baru (tahap U4) |
 | 3 | Stock `/stock/{t}` | tab Overview, Broker flow (inventory, grafik transaksi), Setup dan bukti, Kepemilikan (KSEI), Musiman | `price_bars`, `broker_levels`; tab lain butuh `broker_flows_full` dan KSEI | jalan lokal (lima tab, grafik harga dengan EMA20/50 dan grafik bpi3 60/120/250 sesi; grafik transaksi dan inventory di tab Broker flow) |
-| 4 | Screener `/screener` | tab Setup, Asing, Broker, Pergerakan harga | kolom asing di `price_bars`; arus broker harian | jalan lokal (empat tab) |
+| 4 | Screener `/screener` | tab Setup, Asing, Broker, Pergerakan harga, Insider (laporan kepemilikan direksi, komisaris, pemegang 5%+; menggantikan `/insider` yang ditunda, 2026-12-12) | kolom asing di `price_bars`; arus broker harian | jalan lokal (empat tab) |
 | 5 | Market `/market` | tab Ringkasan, Sektor, Indeks, Kalender, Grup | `index_bars`, korporasi, sektor | jalan lokal (lima tab) |
 | 6 | Brokers `/brokers` | tab Per broker, Dominasi | `broker_flows_full`, `broker_levels` | jalan: Dominasi, Stalker, Inventory, Retail flow |
 | 7 | Evidence `/eval` | tab Forward A/B/C, Uji tersegel, Pola produksi (hanya penjelasan); tanpa angka return (keputusan pemilik 2026-12-10: Track record, Uji tepi, dan Stop/target pola produksi tetap di Python) | `v2.setup_snapshot` | jalan lokal (tiga tab, hitungan saja) |

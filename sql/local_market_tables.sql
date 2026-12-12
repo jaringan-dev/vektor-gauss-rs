@@ -13,8 +13,15 @@ CREATE TABLE IF NOT EXISTS public.corp_events (
     no_pengumuman text, ticker text, announced_date date, event_type text, title text
 );
 CREATE TABLE IF NOT EXISTS public.disclosure_filings (
-    no_pengumuman text, ticker text, filed_at timestamptz, filed_date date, title text, party text
+    no_pengumuman text, ticker text, filed_at timestamptz, filed_date date, title text, party text, pdf_url text
 );
+ALTER TABLE public.disclosure_filings ADD COLUMN IF NOT EXISTS pdf_url text;
+CREATE TABLE IF NOT EXISTS public.disclosure_holdings (
+    no_pengumuman text, row_seq smallint, ticker text, filed_date date, reporter_name text, is_insider boolean, position text,
+    is_controller boolean, shares_before numeric, shares_after numeric, voting_rights_before numeric, voting_rights_after numeric,
+    transaction_type text, direction text, shares_qty numeric, price numeric, transaction_date date, purpose text
+);
+CREATE INDEX IF NOT EXISTS disclosure_holdings_filed ON public.disclosure_holdings (filed_date);
 CREATE INDEX IF NOT EXISTS disclosure_filings_ticker_date ON public.disclosure_filings (ticker, filed_date);
 CREATE TABLE IF NOT EXISTS public.trading_halts (
     ticker text, filed_at timestamptz, filed_date date, title text, is_halt boolean
@@ -23,7 +30,7 @@ CREATE TABLE IF NOT EXISTS public.hsc_events (
     ticker text, action text, event_at timestamp, description text
 );
 GRANT SELECT ON public.tickers, public.price_adj, public.corp_actions, public.corp_events, public.disclosure_filings,
-    public.trading_halts, public.hsc_events, public.index_bars TO vg_rec_ro;
+    public.disclosure_holdings, public.trading_halts, public.hsc_events, public.index_bars TO vg_rec_ro;
 
 -- Stock page, tabs Ownership and Seasonality (KSEI and registry reports).
 CREATE TABLE IF NOT EXISTS public.ownership_monthly (

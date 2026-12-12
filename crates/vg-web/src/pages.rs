@@ -501,7 +501,7 @@ fn ownership_body(o: &Ownership) -> String {
             }
         }
     }
-    s.push_str(&details("How to read", "<p>KSEI publishes after month-end, so the newest month lags. A scripless jump means old certificates were deposited at KSEI: the split between local and foreign can move with nobody trading. Holder counts come from the issuer's registry report. Names above 1% are matched by name between two months; a holder falling under 1% only leaves the list. Insider filings are not built. None of this is a signal.</p>"));
+    s.push_str(&details("How to read", "<p>KSEI publishes after month-end, so the newest month lags. A scripless jump means old certificates were deposited at KSEI: the split between local and foreign can move with nobody trading. Holder counts come from the issuer's registry report. Names above 1% are matched by name between two months; a holder falling under 1% only leaves the list. Directors\' and large holders\' own reports are on the Insider filings tab of the Screener. None of this is a signal.</p>"));
     s
 }
 
@@ -767,6 +767,11 @@ Green marks ACCUMULATING and red DISTRIBUTING under the frozen 2.0.0 rules; grey
         "ownership" => {
             if let Some(o) = &x.ownership {
                 s.push_str(&ownership_body(o));
+                s.push_str(&format!(
+                    "<p><a href=\"{}\">Insider filings for {}</a></p>",
+                    esc(&format!("/screener?tab=insider&ticker={}", x.ticker)),
+                    esc(&x.ticker)
+                ));
             }
         }
         "season" => {
@@ -1330,11 +1335,12 @@ pub fn inventory_body(p: &InventoryPage) -> String {
     s
 }
 
-pub const SCREENER_TABS: [(&str, &str); 4] = [
+pub const SCREENER_TABS: [(&str, &str); 5] = [
     ("setup", "Setup"),
     ("foreign", "Foreign flow"),
     ("brokers", "Broker flow"),
     ("movers", "Price movers"),
+    ("insider", "Insider filings"),
 ];
 
 pub fn screener_tab(raw: Option<&str>) -> &'static str {
@@ -2076,6 +2082,234 @@ pub fn error_page(ctx: &Ctx) -> String {
         "Error",
         "",
         "<p>The page could not be built; see the server log.</p>",
+    )
+}
+
+pub struct InsiderPage {
+    pub params: crate::insider::Params,
+    pub view: crate::insider::View,
+}
+
+fn select_options(items: &[(&str, &str)], current: &str, any: &str) -> String {
+    let mut s = format!("<option value=\"\">{}</option>", esc(any));
+    for (k, label) in items {
+        s.push_str(&format!(
+            "<option value=\"{}\"{}>{}</option>",
+            esc(k),
+            if *k == current { " selected" } else { "" },
+            esc(label)
+        ));
+    }
+    s
+}
+
+fn insider_form(p: &crate::insider::Params) -> String {
+    use crate::insider::{ACTIONS, ROLES, SORTS};
+    format!(
+        "<form method=\"get\" action=\"/screener\"><input type=\"hidden\" name=\"tab\" value=\"insider\">\
+<input type=\"date\" name=\"from\" value=\"{}\"> to <input type=\"date\" name=\"to\" value=\"{}\"> \
+<input name=\"ticker\" value=\"{}\" placeholder=\"Stock\" size=\"6\"> \
+<select name=\"action\">{}</select> <select name=\"role\">{}</select> <select name=\"sort\">{}</select> \
+<select name=\"market\"><option value=\"1\"{}>Market buys and sells</option><option value=\"0\"{}>All rows</option></select> \
+{}<button type=\"submit\">Show</button></form>",
+        esc(&p.from),
+        esc(&p.to),
+        esc(&p.ticker),
+        select_options(&ACTIONS, p.action, "Any action"),
+        select_options(&ROLES, p.role, "Any reporter"),
+        select_options(&SORTS, p.sort, "Newest first").replacen("<option value=\"\">Newest first</option>", "", 1),
+        if p.market { " selected" } else { "" },
+        if p.market { "" } else { " selected" },
+        if p.name.is_empty() {
+            String::new()
+        } else {
+            format!("<input type=\"hidden\" name=\"name\" value=\"{}\">", esc(&crate::insider::encode(&p.name)))
+        },
+    )
+}
+
+fn insider_body(i: &InsiderPage) -> String {
+    use crate::insider::{FULL_SINCE, PER_PAGE};
+    use crate::market::{rp, thousands};
+    let (p, v) = (&i.params, &i.view);
+    let mut s = insider_form(p);
+    s.push_str(&format!(
+        "<p>Filed {} to {}: {} rows for {} stocks; {} listed{}.</p>",
+        esc(&p.from),
+        esc(&p.to),
+        v.total,
+        v.n_stocks,
+        v.n_shown,
+        if v.n_hidden > 0 && p.market {
+            format!(
+                ", {} not market buys or sells hidden (<a href=\"{}\">show all</a>)",
+                v.n_hidden,
+                esc(&p.link(&[("market", "0".into())]))
+            )
+        } else {
+            String::new()
+        }
+    ));
+    if !v.reasons.is_empty() {
+        let r: Vec<String> = v.reasons.iter().map(|(k, n)| format!("{} {}", esc(k), n)).collect();
+        s.push_str(&format!(
+            "<p class=\"mute\">Not market buys or sells: {}.</p>",
+            r.join(", ")
+        ));
+    }
+    if !p.name.is_empty() {
+        s.push_str(&format!(
+            "<p>Only reporter <b>{}</b> (<a href=\"{}\">clear</a>).</p>",
+            esc(&p.name),
+            esc(&p.link(&[("name", String::new())]))
+        ));
+    }
+    if v.partial {
+        s.push_str(&format!("<p class=\"mute\">Collection is complete from {FULL_SINCE}; earlier months hold far fewer filings, so a count before that day understates what was reported.</p>"));
+    }
+    if v.unparsed > 0 {
+        s.push_str(&format!(
+            "<p class=\"mute\">{} filings in the range have no parsed form row; they are not listed here.</p>",
+            v.unparsed
+        ));
+    }
+    if !v.stocks.is_empty() {
+        let rows: Vec<Vec<Cell>> = v
+            .stocks
+            .iter()
+            .map(|t| {
+                vec![
+                    Cell::link(&format!("/stock/{}", t.ticker), &t.ticker),
+                    Cell::text(&format!("{}", t.buy_n)),
+                    Cell::text(&if t.buy_v > 0.0 {
+                        rp(Some(t.buy_v), false)
+                    } else {
+                        "-".into()
+                    }),
+                    Cell::text(&format!("{}", t.sell_n)),
+                    Cell::text(&if t.sell_v > 0.0 {
+                        rp(Some(t.sell_v), false)
+                    } else {
+                        "-".into()
+                    }),
+                    Cell::text(&format!("{}", t.no_value)),
+                ]
+            })
+            .collect();
+        s.push_str("<h2>Largest reported buys and sells by stock</h2>");
+        s.push_str(&table(
+            &["Stock", "Buys", "Buy value", "Sells", "Sell value", "No value"],
+            &rows,
+        ));
+    }
+    let rows: Vec<Vec<Cell>> = v
+        .rows
+        .iter()
+        .map(|r| {
+            let value = match r.value {
+                None => "-".to_string(),
+                Some(x) if r.estimated => format!("{} (est.)", rp(Some(x), false)),
+                Some(x) => rp(Some(x), false),
+            };
+            let who = Cell::link(&p.link(&[("name", r.name.clone())]), &r.name);
+            let act = match r.action {
+                "buy" => format!("<span class=\"up\">{}</span>", esc(r.action_word)),
+                "sell" => format!("<span class=\"dn\">{}</span>", esc(r.action_word)),
+                _ => esc(r.action_word),
+            };
+            let note = match (r.not_market, r.purpose.is_empty()) {
+                (Some(why), _) => format!("not market: {why}"),
+                (None, false) => r.purpose.clone(),
+                _ => "-".into(),
+            };
+            vec![
+                Cell::text(&r.filed),
+                Cell::link(&format!("/stock/{}", r.ticker), &r.ticker),
+                who,
+                Cell::text(&r.role),
+                Cell::raw(act),
+                Cell::text(&thousands(r.qty)),
+                Cell::text(&r.price.map_or("-".into(), |x| thousands(Some(x)))),
+                Cell::text(&value),
+                Cell::text(&r.holding.map_or("-".into(), |(b, a)| format!("{b:.2}% to {a:.2}%"))),
+                match r.change {
+                    Some(c) => Cell::raw(format!(
+                        "<span class=\"{}\">{c:+.2}</span>",
+                        if c > 0.0 {
+                            "up"
+                        } else if c < 0.0 {
+                            "dn"
+                        } else {
+                            "mute"
+                        }
+                    )),
+                    None => Cell::text("-"),
+                },
+                Cell::text(&r.late.map_or("-".into(), |n| n.to_string())),
+                Cell::text(&note),
+                match &r.pdf {
+                    Some(u) => Cell::raw(format!(
+                        "<a href=\"{}\" rel=\"noopener noreferrer\" target=\"_blank\">PDF</a>",
+                        esc(u)
+                    )),
+                    None => Cell::text("-"),
+                },
+            ]
+        })
+        .collect();
+    s.push_str("<h2>Filings</h2>");
+    if rows.is_empty() {
+        s.push_str("<p class=\"mute\">No filing matches.</p>");
+    } else {
+        s.push_str(&table(
+            &[
+                "Filed",
+                "Stock",
+                "Reporter",
+                "Role",
+                "Action",
+                "Shares",
+                "Price",
+                "Value",
+                "Holding",
+                "Change (pts)",
+                "Days late",
+                "Purpose",
+                "Form",
+            ],
+            &rows,
+        ));
+        let mut nav = format!("<p>Page {} of {} ({} per page)", v.page, v.pages, PER_PAGE);
+        if v.page > 1 {
+            nav.push_str(&format!(
+                " <a href=\"{}\">Previous</a>",
+                esc(&p.link(&[("page", (v.page - 1).to_string())]))
+            ));
+        }
+        if v.page < v.pages {
+            nav.push_str(&format!(
+                " <a href=\"{}\">Next</a>",
+                esc(&p.link(&[("page", (v.page + 1).to_string())]))
+            ));
+        }
+        nav.push_str("</p>");
+        s.push_str(&nav);
+    }
+    if v.n_unread > 0 {
+        s.push_str(&format!("<p class=\"mute\">{} listed rows have no transaction table read: they show the holding before and after only.</p>", v.n_unread));
+    }
+    s.push_str(&details("How to read", "<p>Each row is one line of an ownership report filed with the exchange by a director, commissioner or 5%+ holder. <b>Value</b> is shares times the price on the form; <i>(est.)</i> means the price was missing and that day's close was used; no value is shown when neither exists. Repos, pledges, gifts, transfers inside a group and option exercises are not market trades, so they are hidden by default and never ranked by value. <b>Days late</b> is the time from the trade to the filing. A filing describes what a holder did; it is not a signal and none of this is tested.</p>"));
+    s
+}
+
+pub fn insider(ctx: &Ctx, i: &InsiderPage) -> String {
+    let (mut s, _) = tabs("/screener", "", &SCREENER_TABS, Some("insider"));
+    s.push_str(&insider_body(i));
+    ui::page(
+        ctx,
+        "Screener",
+        "What did insiders and large holders report buying or selling?",
+        &s,
     )
 }
 

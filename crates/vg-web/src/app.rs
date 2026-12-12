@@ -3,8 +3,8 @@
 use crate::pages::{self, Ladder, Run, SetupRow};
 use crate::ui::Ctx;
 use crate::{
-    brokers, coverage, evidence, inventory, market, movers, ownership, pipeline, retail, screener, season, setupscreen,
-    stalker,
+    brokers, coverage, evidence, insider, inventory, market, movers, ownership, pipeline, retail, screener, season,
+    setupscreen, stalker,
 };
 use crate::{txchart, valid_date, valid_ticker};
 use vg_core::contracts::Date;
@@ -1001,9 +1001,95 @@ WHERE session_date IN ({list}) GROUP BY ticker, session_date",
     Ok(page)
 }
 
+/// Form rows of the range from `disclosure_holdings`, the closes for rows without a form price, and filings with no parsed row.
+fn insider_tab(src: &mut dyn Source, query: &str) -> Result<pages::InsiderPage, String> {
+    let today = one(src, "SELECT current_date::text")?;
+    let params = insider::Params::clean(|k| query_param(query, k), &today);
+    let mut filter = format!("h.filed_date BETWEEN DATE '{}' AND DATE '{}'", params.from, params.to);
+    let mut ffilter = format!("f.filed_date BETWEEN DATE '{}' AND DATE '{}'", params.from, params.to);
+    if !params.ticker.is_empty() {
+        filter.push_str(&format!(" AND h.ticker = '{}'", params.ticker));
+        ffilter.push_str(&format!(" AND f.ticker = '{}'", params.ticker));
+    }
+    if !params.name.is_empty() {
+        filter.push_str(&format!(
+            " AND upper(regexp_replace(btrim(h.reporter_name), '\\s+', ' ', 'g')) = '{}'",
+            params.name.replace('\'', "''")
+        ));
+    }
+    let b = |c: &Option<String>| c.as_deref() == Some("true");
+    let mut raw = Vec::new();
+    for r in src
+        .query(&format!(
+            "SELECT h.no_pengumuman, h.ticker, h.filed_date::text, h.reporter_name, h.is_insider::text, h.position, \
+coalesce(h.is_controller, false)::text, h.voting_rights_before::float8, h.voting_rights_after::float8, h.transaction_type, h.direction, \
+h.shares_qty::float8, h.price::float8, h.transaction_date::text, h.purpose, f.pdf_url \
+FROM disclosure_holdings h LEFT JOIN disclosure_filings f USING (no_pengumuman) WHERE {filter} \
+ORDER BY h.filed_date DESC, h.no_pengumuman DESC, h.row_seq"
+        ))
+        .map_err(err)?
+    {
+        raw.push(insider::RawRow {
+            no: rows::text(&r[0]).map_err(err)?,
+            ticker: rows::text(&r[1]).map_err(err)?,
+            filed: rows::text(&r[2]).map_err(err)?,
+            name: r[3].clone(),
+            insider: r[4].as_deref().map(|v| v == "true"),
+            position: r[5].clone(),
+            controller: b(&r[6]),
+            vr_before: rows::f64_opt(&r[7]).map_err(err)?,
+            vr_after: rows::f64_opt(&r[8]).map_err(err)?,
+            ttype: r[9].clone(),
+            direction: r[10].clone(),
+            qty: rows::f64_opt(&r[11]).map_err(err)?,
+            price: rows::f64_opt(&r[12]).map_err(err)?,
+            tdate: r[13].clone(),
+            purpose: r[14].clone(),
+            pdf: r[15].clone(),
+        });
+    }
+    let mut need: Vec<String> = raw
+        .iter()
+        .filter(|r| r.price.is_none() && r.qty.is_some())
+        .filter_map(|r| {
+            let d = r.tdate.as_deref().filter(|d| valid_date(d))?;
+            valid_ticker(&r.ticker).then(|| format!("('{}', DATE '{d}')", r.ticker))
+        })
+        .collect();
+    need.sort();
+    need.dedup();
+    let mut closes = std::collections::BTreeMap::new();
+    for chunk in need.chunks(500) {
+        for r in src
+            .query(&format!(
+                "SELECT ticker, session_date::text, close::float8 FROM price_bars WHERE close > 0 AND (ticker, session_date) IN (VALUES {})",
+                chunk.join(", ")
+            ))
+            .map_err(err)?
+        {
+            if let Some(c) = rows::f64_opt(&r[2]).map_err(err)? {
+                closes.insert((rows::text(&r[0]).map_err(err)?, rows::text(&r[1]).map_err(err)?), c);
+            }
+        }
+    }
+    let unparsed: usize = one(
+        src,
+        &format!(
+            "SELECT count(*) FROM disclosure_filings f WHERE {ffilter} AND NOT EXISTS (SELECT 1 FROM disclosure_holdings h WHERE h.no_pengumuman = f.no_pengumuman)"
+        ),
+    )?
+    .parse()
+    .unwrap_or(0);
+    let view = insider::build(&raw, &closes, unparsed, &params);
+    Ok(pages::InsiderPage { params, view })
+}
+
 fn screener_view(src: &mut dyn Source, ctx: &Ctx, date: Option<&str>, query: &str) -> Result<String, String> {
     let q = |k: &str| query_param(query, k);
     let tab = pages::screener_tab(q("tab").as_deref());
+    if tab == "insider" {
+        return Ok(pages::insider(ctx, &insider_tab(src, query)?));
+    }
     let horizon = screener::valid_horizon(q("h").as_deref());
     let sessions: Vec<String> = src
         .query("SELECT session_date::text FROM trading_calendar c WHERE EXISTS (SELECT 1 FROM price_bars p WHERE p.session_date = c.session_date) ORDER BY 1 DESC LIMIT 30")
@@ -1520,6 +1606,8 @@ mod tests {
             let one = |v: &str| Ok(vec![vec![Some(v.to_string())]]);
             if sql.contains("current_database") {
                 one("vg_test")
+            } else if sql.contains("current_date") {
+                one("2026-12-10")
             } else if sql.contains("GROUP BY session_date, evidence") {
                 Ok(vec![["2026-12-09", "forward", "834", "23", "0", "0"]
                     .iter()
@@ -1572,6 +1660,86 @@ mod tests {
         }
     }
 
+    /// Form rows whose text is hostile: it must come out escaped, and a non-web PDF address must not become a link.
+    struct Filings;
+
+    impl Source for Filings {
+        fn query(&mut self, sql: &str) -> Result<Rows, DbError> {
+            let row = |c: &[Option<&str>]| c.iter().map(|v| v.map(str::to_string)).collect::<Vec<_>>();
+            if sql.contains("count(*) FROM disclosure_filings") {
+                Ok(vec![row(&[Some("3")])])
+            } else if sql.contains("current_date") {
+                Ok(vec![row(&[Some("2026-12-10")])])
+            } else if sql.contains("FROM disclosure_holdings h") {
+                Ok(vec![
+                    row(&[
+                        Some("n1"),
+                        Some("AAAA"),
+                        Some("2026-12-09"),
+                        Some("<script>x</script> Budi"),
+                        Some("true"),
+                        Some("Direksi"),
+                        Some("false"),
+                        Some("0.10"),
+                        Some("0.11"),
+                        Some("Pembelian"),
+                        Some("buy"),
+                        Some("1000"),
+                        Some("50"),
+                        Some("2026-12-08"),
+                        Some("investasi"),
+                        Some("javascript:alert(1)"),
+                    ]),
+                    row(&[
+                        Some("n2"),
+                        Some("BBBB"),
+                        Some("2026-12-09"),
+                        Some("Sari"),
+                        Some("false"),
+                        None,
+                        Some("true"),
+                        None,
+                        None,
+                        Some("Repo"),
+                        Some("sell"),
+                        Some("5"),
+                        Some("9"),
+                        Some("2026-12-08"),
+                        Some("Repo transaction"),
+                        Some("https://www.idx.co.id/a.pdf"),
+                    ]),
+                ])
+            } else if sql.contains("current_database") {
+                Ok(vec![row(&[Some("vg_test")])])
+            } else {
+                Ok(vec![])
+            }
+        }
+    }
+
+    #[test]
+    fn insider_tab_escapes_and_links_only_web_addresses() {
+        let (c, h) = route(&mut Filings, "/screener?tab=insider");
+        assert_eq!(c, 200);
+        assert!(h.contains("&lt;script&gt;x&lt;/script&gt; Budi") && !h.contains("<script>x"));
+        assert!(!h.contains("javascript:alert"), "a non-web address is never linked");
+        assert!(
+            !h.contains("href=\"https://www.idx.co.id/a.pdf\""),
+            "the repo row is hidden by default"
+        );
+        assert!(
+            h.contains("1 not market buys or sells hidden")
+                && h.contains("3 filings in the range have no parsed form row")
+        );
+        let (_, all) = route(&mut Filings, "/screener?tab=insider&market=0&name=SARI");
+        assert!(all.contains("href=\"https://www.idx.co.id/a.pdf\"") && all.contains("not market:"));
+        let (c, _) = route(
+            &mut Filings,
+            "/screener?tab=insider&from=bad&to=%ZZ&ticker=%27&action=x&page=-1",
+        );
+        assert_eq!(c, 200, "hostile parameters still give a page");
+    }
+
     #[test]
     fn pipeline_tab_shows_stages_feed_and_escapes() {
         let (c, h) = route(&mut Logs { present: true }, "/system?tab=pipeline");
@@ -1603,6 +1771,7 @@ mod tests {
             "/eval?tab=patterns",
             "/system?tab=coverage",
             "/system?tab=pipeline",
+            "/screener?tab=insider",
             "/system?tab=coverage&days=30&date=2026-12-09&source=price",
             "/?date=2026-12-09",
         ] {

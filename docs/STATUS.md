@@ -42,6 +42,8 @@ Urut menurut mendesaknya:
 4. Syarat 300 sinyal untuk uji forward: pada laju B sekitar 0,33 sampai 0,42 per hari itu butuh sekitar 2,9 sampai 3,7 tahun (estimasi). Terima, turunkan, atau ubah.
 5. Aturan `is_confirmed` (jendela flow 5 hari): hanya pemilik yang menetapkan; tidak menghalangi apa pun sekarang.
 
+6. **Rencana tahap 6 (usulan, [STAGE6-PLAN](spec/STAGE6-PLAN.md)):** EOD bayangan dibatasi pada `compute` (Rust menghitung tiap malam, dibandingkan dengan Python, 20 hari bursa); pengambil data dan orkestrasi ditunda. Perlu empat keputusan Anda (bagian 5 rencana) sebelum ada kode atau izin.
+
 ## Tenggat
 
 - **Sebelum 2027-01-02:** keputusan kuota feed arjum. Paket Supporter berakhir sekitar tanggal itu (dashboard 2026-12-10: 23 hari lagi); sesudahnya kuota turun dari 61.000 ke 1.000 panggilan per hari, di bawah pemakaian hari kerja sekarang (sekitar 1.500 sampai 3.200). Menentukan apakah data harian terus masuk.

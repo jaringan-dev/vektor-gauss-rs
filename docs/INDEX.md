@@ -37,6 +37,7 @@ Cara mengambil informasi proyek: jangan membaca semua dokumen, cari potongan yan
 | [RUST-DESIGN](spec/RUST-DESIGN.md) | spec | current | Arsitektur crate, data, urutan kerja, risiko, hasil tahap 0 |
 | [PRODUCTION-SPEC](spec/PRODUCTION-SPEC.md) | spec | current | Spesifikasi produksi Python selama masa transisi |
 | [PAGES-PLAN](spec/PAGES-PLAN.md) | spec | draft | Peta 8 halaman dari 25 halaman produksi, tumpang tindih, sistem tampilan |
+| [STAGE6-PLAN](spec/STAGE6-PLAN.md) | spec | current | Usulan (belum disetujui) tahap 6: EOD bayangan hanya untuk compute, keputusan yang dibutuhkan |
 | [V1-DATA](spec/V1-DATA.md) | spec | current | Data sumber v1 yang diekspor: 34 tabel, rentang, keterbatasan, berkas mentah |
 | [ARJUM-QUOTA-PLAN](spec/ARJUM-QUOTA-PLAN.md) | spec | current | Rencana turun ke kuota arjum gratis, usulan untuk ditinjau |
 | [GAP-MATRIX](spec/GAP-MATRIX.md) | spec | historical | Matriks kesenjangan draf lama dan kode |

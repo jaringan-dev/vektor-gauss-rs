@@ -82,7 +82,7 @@ h2{font-size:15px;margin:22px 0 8px}form.find{margin:0 0 14px}form.find input{wi
 .tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin:8px 0}\
 .tile{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:10px 12px}.tile b{display:block;font-size:20px}.tile span{color:var(--mute);font-size:12px}\
 table{border-collapse:collapse;width:100%;background:var(--panel);border:1px solid var(--line);border-radius:var(--r);overflow:hidden}\
-th,td{padding:5px 10px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}th{color:var(--mute);font-weight:600;font-size:12px}\
+th,td{padding:5px 10px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}th{color:var(--mute);font-weight:600;font-size:12px;cursor:pointer}th[data-dir=asc]::after{content:\" \\25B2\";font-size:9px}th[data-dir=desc]::after{content:\" \\25BC\";font-size:9px}\
 th:first-child,td:first-child{text-align:left;position:sticky;left:0;background:var(--panel)}tr:last-child td{border-bottom:0}.scroll{overflow-x:auto}table:has(td .txt) th:nth-child(2){text-align:left}td .txt{display:block;min-width:28ch;max-width:72ch;white-space:normal;text-align:left}\
 .tabs{display:flex;flex-wrap:wrap;gap:4px;border-bottom:1px solid var(--line);margin:10px 0 14px}.tabs a{padding:6px 12px;color:var(--mute);border-bottom:2px solid transparent}\
 .tabs a.on{color:var(--text);border-color:var(--accent);font-weight:600}\
@@ -92,6 +92,17 @@ th:first-child,td:first-child{text-align:left;position:sticky;left:0;background:
 details{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:8px 12px;margin:12px 0}summary{cursor:pointer;color:var(--mute)}\
 .foot{color:var(--mute);font-size:12px;margin-top:26px}svg.spark{vertical-align:middle}\
 @media (max-width:760px){.app{grid-template-columns:1fr}.side{display:flex;flex-wrap:wrap;gap:4px;border-right:0;border-bottom:1px solid var(--line)}.brand{width:100%}}";
+
+/// Click a column heading to sort that table's rows in the browser (numbers, Rp15.69T, percentages, else text). Nothing is fetched: a table
+/// the server cut to one page is sorted over the rows shown.
+const SORT_JS: &str = r#"function vgSort(th){var tb=th.closest('table'),i=th.cellIndex,rows=[].slice.call(tb.rows,1),dir=th.getAttribute('data-dir')==='asc'?'desc':'asc';
+[].forEach.call(tb.rows[0].cells,function(c){c.removeAttribute('data-dir')});th.setAttribute('data-dir',dir);
+function key(r){var t=((r.cells[i]||{}).textContent||'').trim();if(/^\d{4}-\d{2}-\d{2}/.test(t)||/^\d{2}:\d{2}/.test(t))return t;
+var m=t.replace(/Rp/g,'').replace(/,/g,'').match(/^([+\-]?\d+(?:\.\d+)?)\s*([TBMK])?/);if(!m)return t.toLowerCase();var x=parseFloat(m[1]),k={T:1e12,B:1e9,M:1e6,K:1e3}[m[2]];return k?x*k:x}
+var ks=rows.map(function(r,n){return{r:r,k:key(r),n:n}}),s=dir==='asc'?1:-1;
+ks.sort(function(a,b){var x=a.k,y=b.k,nx=typeof x==='number',ny=typeof y==='number';if(nx&&ny)return(x-y)*s||a.n-b.n;if(nx!==ny)return nx?-1:1;return(x<y?-1:x>y?1:0)*s||a.n-b.n});
+ks.forEach(function(o){tb.tBodies[0].appendChild(o.r)})}
+document.addEventListener('click',function(e){var th=e.target.closest&&e.target.closest('th');if(th&&th.closest('table')&&th.closest('table').rows.length>2)vgSort(th)});"#;
 
 const THEME_JS: &str = "(function(){var t=localStorage.getItem('vgTheme');if(t)document.documentElement.setAttribute('data-theme',t)})();\
 function vgTheme(){var d=document.documentElement,n=(d.getAttribute('data-theme')==='light')?'dark':'light';d.setAttribute('data-theme',n);localStorage.setItem('vgTheme',n)}";
@@ -137,7 +148,7 @@ pub fn page(ctx: &Ctx, title: &str, lede: &str, body: &str) -> String {
         l = esc(lede),
         ban = esc(ctx.banner),
         css = CSS,
-        js = THEME_JS,
+        js = [THEME_JS, SORT_JS].concat(),
         nav = nav,
         body = body
     )
@@ -546,6 +557,20 @@ mod tests {
         assert!(s.contains("polyline") && s.contains("stroke-dasharray=\"5 3\""));
         assert!(!s.contains("NaN") && !s.contains("inf"));
         assert!(!lines_chart(&[(vec![2.0, 2.0], false)]).contains("NaN")); // flat line
+    }
+
+    #[test]
+    fn every_page_carries_the_sort_script_and_it_is_inline_only() {
+        let ctx = Ctx {
+            banner: "b",
+            active: "",
+        };
+        let h = page(&ctx, "T", "l", "<p>x</p>");
+        assert!(h.contains("function vgSort(th)") && h.contains("th[data-dir=asc]"));
+        assert!(
+            !h.contains("src=\"http") && !h.contains("fetch("),
+            "the script loads and sends nothing"
+        );
     }
 
     #[test]

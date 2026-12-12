@@ -335,3 +335,7 @@ Bagian fundamental dari `/research` produksi menjadi tab Financials: tujuh akun 
 ## 2026-12-12: pencarian saham dan halaman Bantuan
 
 Kotak pencarian `/go` kini membuka saham bila kodenya ada di `tickers`, dan bila tidak, mengalihkan ke `/search?q=` yang mendaftar saham (25 teratas, terlihat 60 hari terakhir) dengan kode berawalan atau nama memuat teks itu. Teks dibersihkan dahulu (`search::clean`: huruf, angka, spasi, `. & -`, huruf besar, maks 40) sehingga aman dalam pola SQL dan tautan; tes mencakup tanda kutip, titik koma, `%`, `_`, markup. `/help` memuat peta halaman dan glosarium (flow broker, setup, bukti, data) dalam kata biasa, selaras dengan `docs/GLOSSARY.md`. Tidak ada tabel baru, tidak ada GRANT baru (memakai `tickers`, `price_bars`).
+
+## 2026-12-12: urut klik pada judul kolom
+
+Semua tabel `vg-web` bisa diurutkan dengan mengklik judul kolom (naik, klik lagi turun, panah di judul). Dilakukan di peramban oleh skrip inline kecil (`SORT_JS` di `ui.rs`); tidak ada permintaan ke server dan tidak ada sumber luar, sehingga CSP tidak berubah. Angka, `Rp15.69T`, persen dibaca sebagai angka; tanggal dan jam sebagai teks urut; sel bukan angka (tanda hubung) selalu di akhir. Tabel yang dipotong server per halaman (Insider, 50 baris) hanya terurut di baris yang tampil. Diuji di Chrome pada Search, Financials dan Insider.

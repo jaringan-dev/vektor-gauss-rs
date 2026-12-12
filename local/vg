@@ -5,6 +5,7 @@
 #   load-flows        load only ~/vg-data/broker_flows_full.tsv.gz (daily net flow per broker)
 #   load-v1 TABLE     replace a local table with the full v1 export ~/vg-data/v1/TABLE.tsv.gz (columns in common; see local/export_v1.py)
 #   load-market       create the tables of the Market page and fill them from the v1 export (sync does not refresh them)
+#   load-pipeline     fill run_log (30 days, no error text) and feed_call_log from the VPS, READ ONLY over ssh (tab Pipeline)
 #   sync [--from D]   fetch sessions newer than the local data from the VPS, READ ONLY over ssh (sql/local_sync.sql); --from D replaces sessions >= D
 #   record [D] [--dry-run]   run vg-record for a session against the local database
 #   web [PORT]        local read-only pages at http://127.0.0.1:PORT/ (default 8088); loopback only
@@ -140,6 +141,23 @@ cmd_loadmarket() {
   for t in tickers price_adj corp_actions corp_events disclosure_filings trading_halts hsc_events index_bars ownership_monthly free_float_monthly holders_1pct; do cmd_loadv1 "$t"; done
 }
 
+# the stage log and feed log of the Pipeline tab: read only on the VPS (BEGIN READ ONLY), no error text is copied
+cmd_loadpipeline() {
+  sql -q -f sql/local_market_tables.sql
+  local ssh=(ssh -i "$HOME/.ssh/vg_helipod" -o IdentitiesOnly=yes -o BatchMode=yes ubuntu@vektorgauss.biz.id)
+  local t q
+  for t in run_log feed_call_log; do
+    case $t in
+      run_log) q="SELECT run_id, phase, batch_date, status, rows_affected, started_at, finished_at FROM run_log WHERE batch_date >= current_date - 30" ;;
+      *) q="SELECT day, command, endpoint, calls, failed, updated_at FROM feed_call_log" ;;
+    esac
+    { echo "BEGIN; TRUNCATE public.$t; COPY public.$t FROM STDIN;"
+      printf 'BEGIN READ ONLY;\\COPY (%s) TO STDOUT\nROLLBACK;\n' "$q" | "${ssh[@]}" 'sudo -n -u postgres psql -X -q -d vektorgauss'
+      echo '\.'; echo "COMMIT;"; } | sql -q
+    echo "local $t: $(sql -At -c "select count(*) from public.$t") rows"
+  done
+}
+
 cmd_loadflows() {
   local fl="$DATA/broker_flows_full.tsv.gz"
   [ -f "$fl" ] || die "no $fl: export it first (sql/flows_export.sql, see local/README.md)"
@@ -190,6 +208,7 @@ case "${1:-}" in
   load-flows) cmd_loadflows ;;
   load-v1) shift; cmd_loadv1 "$@" ;;
   load-market) cmd_loadmarket ;;
+  load-pipeline) cmd_loadpipeline ;;
   sync) shift; cmd_sync "$@" ;;
   record) shift; cmd_record "$@" ;;
   web) shift; cmd_web "$@" ;;

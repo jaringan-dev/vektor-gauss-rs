@@ -38,3 +38,14 @@ CREATE TABLE IF NOT EXISTS public.holders_1pct (
     origin text, scripless bigint, scrip bigint, total bigint, pct numeric, PRIMARY KEY (ticker, month_end, row_seq)
 );
 GRANT SELECT ON public.ownership_monthly, public.free_float_monthly, public.holders_1pct TO vg_rec_ro;
+
+-- System page, tab Pipeline: the last 30 days of the nightly stage log (no error text) and the feed call log. `local/vg load-pipeline` fills them
+-- from the VPS, read only. Never applied to the VPS (it has the real tables).
+CREATE TABLE IF NOT EXISTS public.run_log (
+    run_id bigint PRIMARY KEY, phase text NOT NULL, batch_date date, status text NOT NULL, rows_affected integer,
+    started_at timestamptz, finished_at timestamptz
+);
+CREATE TABLE IF NOT EXISTS public.feed_call_log (
+    day date NOT NULL, command text NOT NULL, endpoint text NOT NULL, calls integer NOT NULL, failed integer NOT NULL, updated_at timestamptz
+);
+GRANT SELECT ON public.run_log, public.feed_call_log TO vg_rec_ro;

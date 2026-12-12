@@ -3,7 +3,8 @@
 use crate::pages::{self, Ladder, Run, SetupRow};
 use crate::ui::Ctx;
 use crate::{
-    brokers, coverage, evidence, inventory, market, movers, ownership, retail, screener, season, setupscreen, stalker,
+    brokers, coverage, evidence, inventory, market, movers, ownership, pipeline, retail, screener, season, setupscreen,
+    stalker,
 };
 use crate::{txchart, valid_date, valid_ticker};
 use vg_core::contracts::Date;
@@ -1293,12 +1294,71 @@ GROUP BY session_date ORDER BY 1"
     })
 }
 
+/// The stage log and feed log, or `None` where this database does not have them (the local sandbox until `load-pipeline`).
+fn pipeline_tab(src: &mut dyn Source) -> Result<Option<pipeline::Pipeline>, String> {
+    let have = src
+        .query(
+            "SELECT (coalesce(has_table_privilege(to_regclass('public.run_log'), 'SELECT'), false) \
+AND coalesce(has_table_privilege(to_regclass('public.feed_call_log'), 'SELECT'), false))::text",
+        )
+        .map_err(err)?;
+    if have.first().and_then(|r| r[0].as_deref()) != Some("true") {
+        return Ok(None);
+    }
+    let cell = |r: &Vec<Option<String>>, i: usize| r[i].clone().unwrap_or_default();
+    let runs: Vec<pipeline::RunRow> = src
+        .query(&format!(
+            "SELECT batch_date::text, phase, status, coalesce(rows_affected, 0)::text FROM run_log WHERE batch_date IN \
+(SELECT DISTINCT batch_date FROM run_log WHERE batch_date BETWEEN current_date - 14 AND current_date ORDER BY batch_date DESC LIMIT {}) \
+ORDER BY run_id",
+            pipeline::DATES
+        ))
+        .map_err(err)?
+        .iter()
+        .map(|r| pipeline::RunRow {
+            date: cell(r, 0),
+            phase: cell(r, 1),
+            status: cell(r, 2),
+            rows: cell(r, 3),
+        })
+        .collect();
+    let feed = src
+        .query(&format!(
+            "SELECT day::text, sum(calls)::text, sum(failed)::text, count(DISTINCT command)::text FROM feed_call_log \
+GROUP BY day ORDER BY day DESC LIMIT {}",
+            pipeline::FEED_DAYS
+        ))
+        .map_err(err)?
+        .iter()
+        .map(|r| pipeline::FeedDay {
+            day: cell(r, 0),
+            calls: cell(r, 1),
+            failed: cell(r, 2),
+            commands: cell(r, 3),
+        })
+        .collect();
+    Ok(Some(pipeline::build(&runs, feed)))
+}
+
 fn system(src: &mut dyn Source, ctx: &Ctx, query: &str) -> Result<String, String> {
+    if query_param(query, "tab").as_deref() == Some("pipeline") {
+        return Ok(pages::system(
+            ctx,
+            &pages::System {
+                coverage: None,
+                pipeline: Some(pipeline_tab(src)?),
+                latest_session: String::new(),
+                counts: Vec::new(),
+                runs: Vec::new(),
+            },
+        ));
+    }
     if query_param(query, "tab").as_deref() == Some("coverage") {
         return Ok(pages::system(
             ctx,
             &pages::System {
                 coverage: Some(coverage_tab(src, query)?),
+                pipeline: None,
                 latest_session: String::new(),
                 counts: Vec::new(),
                 runs: Vec::new(),
@@ -1338,6 +1398,7 @@ fn system(src: &mut dyn Source, ctx: &Ctx, query: &str) -> Result<String, String
         ctx,
         &pages::System {
             coverage: None,
+            pipeline: None,
             latest_session: latest,
             counts,
             runs,
@@ -1484,6 +1545,52 @@ mod tests {
         route(&mut Fake { fail: false }, url)
     }
 
+    /// A database with the two logs; the stage name carries markup to prove it is escaped.
+    struct Logs {
+        present: bool,
+    }
+
+    impl Source for Logs {
+        fn query(&mut self, sql: &str) -> Result<Rows, DbError> {
+            let row = |c: &[&str]| c.iter().map(|v| Some(v.to_string())).collect::<Vec<_>>();
+            if sql.contains("has_table_privilege") {
+                Ok(vec![row(&[if self.present { "true" } else { "false" }])])
+            } else if sql.contains("FROM run_log") {
+                Ok(vec![
+                    row(&["2026-12-10", "collect_<b>x</b>", "ok", "10"]),
+                    row(&["2026-12-11", "collect_<b>x</b>", "error", "0"]),
+                    row(&["2026-12-11", "flag_signals", "ok", "144398"]),
+                    row(&["2026-12-11", "flag_signals", "ok", "144398"]),
+                ])
+            } else if sql.contains("FROM feed_call_log") {
+                Ok(vec![row(&["2026-12-11", "1614", "0", "8"])])
+            } else if sql.contains("current_database") {
+                Ok(vec![row(&["vg_test"])])
+            } else {
+                Ok(vec![])
+            }
+        }
+    }
+
+    #[test]
+    fn pipeline_tab_shows_stages_feed_and_escapes() {
+        let (c, h) = route(&mut Logs { present: true }, "/system?tab=pipeline");
+        assert_eq!(c, 200);
+        assert!(h.contains("collect_&lt;b&gt;x&lt;/b&gt;") && !h.contains("collect_<b>"));
+        assert!(h.contains("<span class=\"dn\">ERROR</span>"), "a failed stage is red");
+        assert!(h.contains("ok 144398 x2"), "log lines are counted");
+        assert!(h.contains("1614") && h.contains("Feed calls per day"));
+    }
+
+    #[test]
+    fn pipeline_tab_without_the_logs_says_so() {
+        let (c, h) = route(&mut Logs { present: false }, "/system?tab=pipeline");
+        assert_eq!(c, 200);
+        assert!(h.contains("no stage log"));
+        let (c, _) = get("/system?tab=pipeline");
+        assert_eq!(c, 200, "a database that answers nothing still gives a page");
+    }
+
     #[test]
     fn pages_answer_200_with_the_banner() {
         for u in [
@@ -1495,6 +1602,7 @@ mod tests {
             "/eval?tab=sealed",
             "/eval?tab=patterns",
             "/system?tab=coverage",
+            "/system?tab=pipeline",
             "/system?tab=coverage&days=30&date=2026-12-09&source=price",
             "/?date=2026-12-09",
         ] {

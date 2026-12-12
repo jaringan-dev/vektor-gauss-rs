@@ -311,3 +311,7 @@ Keputusan D-022 = A. Ditemukan: role `vg_rec_ro` di VPS hanya boleh membaca 4 ta
 ## 2026-12-12: `vg-web` dipasang di VPS
 
 Role `vg_web_ro`, biner, layanan `vg-web-v2` (loopback). Terowongan `ssh -L` ditolak server, dibuat `local/vg-tunnel`. Halaman saham awalnya 16-27 detik karena kueri nama broker; diperbaiki jadi 1,8 detik. 27 halaman dan tab menjawab 200 lewat terowongan.
+
+## 2026-12-12: tab Pipeline di System
+
+Status tiap tahap batch malam (5 tanggal terakhir) dan panggilan feed per hari, dibaca dari `run_log` dan `feed_call_log` (teks galat tidak dibaca). Lokal: `local/vg load-pipeline`. Di VPS butuh `sql/v2_web_role_pipeline.sql` untuk role `vg_web_ro`; belum dijalankan. Tahap `collect_corpactions` mencatat tanggal akhir tahun, jadi tanggal sesudah hari ini disembunyikan.

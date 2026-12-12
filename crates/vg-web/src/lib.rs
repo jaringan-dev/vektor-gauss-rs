@@ -11,6 +11,7 @@ pub mod market;
 pub mod movers;
 pub mod ownership;
 pub mod pages;
+pub mod pipeline;
 pub mod retail;
 pub mod screener;
 pub mod season;

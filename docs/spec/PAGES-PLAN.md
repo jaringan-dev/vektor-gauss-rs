@@ -41,7 +41,7 @@ Ditunda: `/running-trade` (perekam tape Python, tahap 6), `/insider`, bagian fun
 | 5 | Market `/market` | tab Ringkasan, Sektor, Indeks, Kalender, Grup | `index_bars`, korporasi, sektor | jalan lokal (lima tab) |
 | 6 | Brokers `/brokers` | tab Per broker, Dominasi | `broker_flows_full`, `broker_levels` | jalan: Dominasi, Stalker, Inventory, Retail flow |
 | 7 | Evidence `/eval` | tab Forward A/B/C, Uji tersegel, Pola produksi (hanya penjelasan); tanpa angka return (keputusan pemilik 2026-12-10: Track record, Uji tepi, dan Stop/target pola produksi tetap di Python) | `v2.setup_snapshot` | jalan lokal (tiga tab, hitungan saja) |
-| 8 | System `/system` | status perekam, kesehatan EOD, kelengkapan data | `v2.recorder_runs`, `trading_calendar` | jalan lokal (Status, Coverage); kesehatan EOD, kuota, dan disk tetap di Python |
+| 8 | System `/system` | status perekam, kesehatan EOD, kelengkapan data | `v2.recorder_runs`, `trading_calendar` | jalan lokal (Status, Coverage, Pipeline: tahap batch malam dan panggilan feed per hari dari `run_log` dan `feed_call_log`); log `eod.log`, kuota arjum, dan disk tetap di Python |
 
 Rute lama (`/health`, `/today`, `/ranking`, `/movers`, dst.) menjawab alihan 301 ke tempat barunya.
 

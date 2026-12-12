@@ -171,6 +171,8 @@ pub struct Brokers {
 pub struct System {
     /// Set for the Coverage tab; the other fields are then empty.
     pub coverage: Option<Coverage>,
+    /// Set for the Pipeline tab: `Some(None)` when this database has no `run_log` to read.
+    pub pipeline: Option<Option<crate::pipeline::Pipeline>>,
     pub latest_session: String,
     pub counts: Vec<(String, String)>,
     pub runs: Vec<Run>,
@@ -1758,7 +1760,70 @@ pub struct Coverage {
     pub missing: Option<(&'static str, String, Option<String>, Vec<String>)>,
 }
 
-const SYSTEM_TABS: [(&str, &str); 2] = [("status", "Status"), ("coverage", "Coverage")];
+const SYSTEM_TABS: [(&str, &str); 3] = [("status", "Status"), ("coverage", "Coverage"), ("pipeline", "Pipeline")];
+
+fn pipeline_body(p: &Option<crate::pipeline::Pipeline>) -> String {
+    use crate::pipeline::{is_bad, FEED_DAYS};
+    let Some(p) = p else {
+        return "<p class=\"mute\">This database has no stage log (<code>run_log</code>) or feed log (<code>feed_call_log</code>) to read.</p>".into();
+    };
+    let (ran, bad) = p.latest_counts();
+    let newest = p.dates.first().map_or("-", String::as_str);
+    let mut s = tiles(&[
+        tile("Newest batch date", newest, "in the stage log"),
+        tile("Stages that ran", &ran.to_string(), "on that date"),
+        tile("Ended badly", &bad.to_string(), "error or blocked"),
+    ]);
+    let rows: Vec<Vec<Cell>> = p
+        .stages
+        .iter()
+        .map(|st| {
+            let mut row = vec![Cell::text(&st.phase)];
+            row.extend(st.cells.iter().map(|c| match c {
+                None => Cell::text("-"),
+                Some(o) => {
+                    let again = if o.attempts > 1 {
+                        format!(" x{}", o.attempts)
+                    } else {
+                        String::new()
+                    };
+                    let label = if o.status == "ok" {
+                        format!("ok {}{again}", o.rows)
+                    } else {
+                        format!("{}{again}", o.status.to_uppercase())
+                    };
+                    if is_bad(&o.status) {
+                        Cell::raw(format!("<span class=\"dn\">{}</span>", esc(&label)))
+                    } else {
+                        Cell::text(&label)
+                    }
+                }
+            }));
+            row
+        })
+        .collect();
+    let mut head = vec!["Stage"];
+    head.extend(p.dates.iter().map(String::as_str));
+    s.push_str("<h2>Stages of the nightly batch</h2>");
+    s.push_str(&table(&head, &rows));
+    let feed: Vec<Vec<Cell>> = p
+        .feed
+        .iter()
+        .take(FEED_DAYS)
+        .map(|f| {
+            vec![
+                Cell::text(&f.day),
+                Cell::text(&f.calls),
+                Cell::text(&f.failed),
+                Cell::text(&f.commands),
+            ]
+        })
+        .collect();
+    s.push_str("<h2>Feed calls per day</h2>");
+    s.push_str(&table(&["Day", "Calls", "Failed", "Commands"], &feed));
+    s.push_str(&details("How to read", "<p>Each cell is how the last attempt of a stage ended on that batch date, with the rows it wrote; <i>xN</i> means the stage logged N lines that day (a per-stock stage logs one per stock, a retried stage one per try). Only <b>error</b> and <b>blocked</b> are shown in red: <i>partial</i>, <i>deferred</i>, <i>skipped</i> and <i>no_data</i> are stated as they are, not judged. An empty cell means the stage did not run that day. Error messages are not read here. Feed calls are what the batch asked of the data feed that day; the plan limit is not stored in the database.</p>"));
+    s
+}
 
 fn coverage_body(c: &Coverage) -> String {
     use crate::coverage::{Level, SOURCES, WINDOWS};
@@ -1841,8 +1906,23 @@ pub fn system(ctx: &Ctx, h: &System) -> String {
         "/system",
         "",
         &SYSTEM_TABS,
-        Some(if h.coverage.is_some() { "coverage" } else { "status" }),
+        Some(if h.coverage.is_some() {
+            "coverage"
+        } else if h.pipeline.is_some() {
+            "pipeline"
+        } else {
+            "status"
+        }),
     );
+    if let Some(p) = &h.pipeline {
+        s.push_str(&pipeline_body(p));
+        return ui::page(
+            ctx,
+            "System",
+            "Did the nightly batch finish, and what did it ask of the feed?",
+            &s,
+        );
+    }
     if let Some(c) = &h.coverage {
         debug_assert_eq!(shown, "coverage");
         s.push_str(&coverage_body(c));
@@ -2128,6 +2208,7 @@ mod tests {
         };
         assert!(!brokers(&ctx(), &br).contains("<img"));
         let h = System {
+            pipeline: None,
             coverage: None,
             latest_session: EVIL.into(),
             counts: vec![(EVIL.into(), EVIL.into())],

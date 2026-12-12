@@ -38,3 +38,5 @@ Akses lewat terowongan ssh (D-022). Server hanya mendengar di `127.0.0.1:8088`; 
 5. Periksa: `ss -ltn` hanya menunjukkan `127.0.0.1:8088`; `/eval` tanpa angka return.
 
 Membuka dari laptop: `local/vg-tunnel` lalu `http://127.0.0.1:18088/`. Server melarang `ssh -L`, jadi skrip itu memakai `socat` dan `ssh ... nc` lewat login biasa; pengaturan ssh server tidak diubah. Kunci ssh adalah satu-satunya autentikasi.
+
+Tab Pipeline (System): lokal `local/vg load-pipeline`; di VPS jalankan dulu `sql/v2_web_role_pipeline.sql` sebagai `postgres` (izin baca `run_log` dan `feed_call_log`), dengan izin pemilik.

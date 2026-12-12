@@ -37,7 +37,7 @@ Per 2026-12-10, **tahap 4 (perekam harian) selesai** dan pendaftaran pertanyaan 
 Urut menurut mendesaknya:
 
 1. **Konfirmasi: pengambilan IDX tetap Python** (Rust diblok Cloudflare, tahap 0b) dan produksi Python terus berjalan sebagai sumber data. Perekam v2 bergantung pada ini. Terkait: keputusan kuota feed arjum (paket berakhir sekitar 2027-01-02).
-2. **`vg-web` terpasang di VPS** ([D-022](DECISIONS.md#d-022-akses-ke-vg-web-di-vps-terowongan-ssh)) sejak 2026-12-12; dibuka dengan `local/vg-tunnel`.
+2. **`vg-web` terpasang di VPS** ([D-022](DECISIONS.md#d-022-akses-ke-vg-web-di-vps-terowongan-ssh)) sejak 2026-12-12; dibuka dengan `local/vg-tunnel`. Tab Pipeline (System) siap lokal 2026-12-12; di VPS menunggu izin GRANT (`sql/v2_web_role_pipeline.sql`).
 3. Pemeriksaan pagi otomatis (peringatan bila hari terlewat)? Sekarang manual. Bentuk peringatan perlu dipilih (email, atau berkas penanda).
 4. Syarat 300 sinyal untuk uji forward: pada laju B sekitar 0,33 sampai 0,42 per hari itu butuh sekitar 2,9 sampai 3,7 tahun (estimasi). Terima, turunkan, atau ubah.
 5. Aturan `is_confirmed` (jendela flow 5 hari): hanya pemilik yang menetapkan; tidak menghalangi apa pun sekarang.

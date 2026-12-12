@@ -189,6 +189,16 @@ pub struct System {
     pub latest_session: String,
     pub counts: Vec<(String, String)>,
     pub runs: Vec<Run>,
+    /// The stage 6 shadow compute; `None` where this database has no `v2.shadow_runs`.
+    pub shadow: Option<Shadow>,
+}
+
+/// Rust against Python, one row per night (`vg-record shadow`).
+pub struct Shadow {
+    pub same_days: String,
+    pub different_days: String,
+    /// Newest first: session, status, rust tickers, python tickers, different cells, tag differences, finished (WIB).
+    pub rows: Vec<Vec<String>>,
 }
 
 pub struct EvalPage {
@@ -1992,6 +2002,35 @@ pub fn system(ctx: &Ctx, h: &System) -> String {
         .collect();
     s.push_str("<h2>Recorder runs in this database</h2>");
     s.push_str(&table(&["Session", "Status", "Rows", "At"], &runs));
+    if let Some(sh) = &h.shadow {
+        s.push_str("<h2>Shadow compute (stage 6)</h2>");
+        s.push_str(&tiles(&[
+            tile(
+                "Days same",
+                &format!("{} of 20", sh.same_days),
+                "Rust equals Python, from 2026-12-11",
+            ),
+            tile("Days different", &sh.different_days, "latest row per session"),
+        ]));
+        let rows: Vec<Vec<Cell>> = sh
+            .rows
+            .iter()
+            .map(|r| r.iter().map(|c| Cell::text(c)).collect())
+            .collect();
+        s.push_str(&table(
+            &[
+                "Session",
+                "Status",
+                "Rust tickers",
+                "Python tickers",
+                "Cells different",
+                "Tags different",
+                "At (WIB)",
+            ],
+            &rows,
+        ));
+        s.push_str("<p class=\"note\">Rust recomputes the session from stored data and compares it with what Python stored. It proves the computation, not the data collection. Details: <code>deploy/check_shadow.sql</code>.</p>");
+    }
     ui::page(
         ctx,
         "System",
@@ -2736,8 +2775,15 @@ mod tests {
                 rows: EVIL.into(),
                 at: EVIL.into(),
             }],
+            shadow: Some(Shadow {
+                same_days: EVIL.into(),
+                different_days: EVIL.into(),
+                rows: vec![vec![EVIL.to_string(); 7]],
+            }),
         };
-        assert!(!system(&ctx(), &h).contains("<img"));
+        let html = system(&ctx(), &h);
+        assert!(!html.contains("<img"));
+        assert!(html.contains("Shadow compute (stage 6)"));
     }
 
     #[test]

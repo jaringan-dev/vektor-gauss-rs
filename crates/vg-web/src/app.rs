@@ -1576,6 +1576,41 @@ GROUP BY day ORDER BY day DESC LIMIT {}",
     Ok(Some(pipeline::build(&runs, feed)))
 }
 
+/// The stage 6 shadow compute (Rust against Python, one row per night), or `None` where this database has no readable `v2.shadow_runs`.
+fn shadow_panel(src: &mut dyn Source) -> Result<Option<pages::Shadow>, String> {
+    let have = src
+        .query("SELECT coalesce(has_table_privilege(to_regclass('v2.shadow_runs'), 'SELECT'), false)::text")
+        .map_err(err)?;
+    if have.first().and_then(|r| r[0].as_deref()) != Some("true") {
+        return Ok(None);
+    }
+    let cell = |r: &Vec<Option<String>>, i: usize| r[i].clone().unwrap_or_default();
+    let days = src
+        .query(
+            "WITH l AS (SELECT DISTINCT ON (session_date) status FROM v2.shadow_runs WHERE status IN ('same','different') \
+AND session_date >= DATE '2026-12-11' ORDER BY session_date, run_id DESC) \
+SELECT count(*) FILTER (WHERE status = 'same')::text, count(*) FILTER (WHERE status = 'different')::text FROM l",
+        )
+        .map_err(err)?;
+    let (same_days, different_days) = days
+        .first()
+        .map_or(("0".into(), "0".into()), |r| (cell(r, 0), cell(r, 1)));
+    let rows = src
+        .query(
+            "SELECT session_date::text, status, tickers_rust::text, tickers_python::text, cells_different::text, tag_diffs::text, \
+coalesce(to_char(finished_at AT TIME ZONE 'Asia/Jakarta', 'MM-DD HH24:MI'), '-') FROM v2.shadow_runs ORDER BY run_id DESC LIMIT 12",
+        )
+        .map_err(err)?
+        .iter()
+        .map(|r| (0..7).map(|i| cell(r, i)).collect())
+        .collect();
+    Ok(Some(pages::Shadow {
+        same_days,
+        different_days,
+        rows,
+    }))
+}
+
 fn system(src: &mut dyn Source, ctx: &Ctx, query: &str) -> Result<String, String> {
     if query_param(query, "tab").as_deref() == Some("pipeline") {
         return Ok(pages::system(
@@ -1586,6 +1621,7 @@ fn system(src: &mut dyn Source, ctx: &Ctx, query: &str) -> Result<String, String
                 latest_session: String::new(),
                 counts: Vec::new(),
                 runs: Vec::new(),
+                shadow: None,
             },
         ));
     }
@@ -1598,6 +1634,7 @@ fn system(src: &mut dyn Source, ctx: &Ctx, query: &str) -> Result<String, String
                 latest_session: String::new(),
                 counts: Vec::new(),
                 runs: Vec::new(),
+                shadow: None,
             },
         ));
     }
@@ -1638,6 +1675,7 @@ fn system(src: &mut dyn Source, ctx: &Ctx, query: &str) -> Result<String, String
             latest_session: latest,
             counts,
             runs,
+            shadow: shadow_panel(src)?,
         },
     ))
 }
@@ -1826,6 +1864,46 @@ mod tests {
 
     fn get(url: &str) -> (u16, String) {
         route(&mut Fake { fail: false }, url)
+    }
+
+    /// A database with `v2.shadow_runs`: the panel shows the count and rows; without the table (the local sandbox) it is absent.
+    struct Shadow {
+        present: bool,
+    }
+
+    impl Source for Shadow {
+        fn query(&mut self, sql: &str) -> Result<Rows, DbError> {
+            let row = |v: &[&str]| vec![v.iter().map(|x| Some((*x).to_string())).collect::<Vec<_>>()];
+            if sql.contains("to_regclass('v2.shadow_runs')") {
+                Ok(row(&[if self.present { "true" } else { "false" }]))
+            } else if sql.contains("FROM v2.shadow_runs ORDER BY run_id DESC") {
+                Ok(row(&["2026-12-11", "same", "834", "834", "0", "0", "12-12 22:37"]))
+            } else if sql.contains("FROM l") {
+                Ok(row(&["1", "0"]))
+            } else if sql.contains("current_date") {
+                Ok(row(&["2026-12-12"]))
+            } else if sql.contains("max(session_date)") {
+                Ok(row(&["2026-12-11"]))
+            } else if sql.contains("count(") {
+                Ok(row(&["834"]))
+            } else {
+                Ok(vec![])
+            }
+        }
+    }
+
+    #[test]
+    fn system_shows_the_shadow_compute_only_where_the_table_exists() {
+        let (code, html) = route(&mut Shadow { present: true }, "/system");
+        assert_eq!(code, 200, "{html}");
+        assert!(html.contains("Shadow compute (stage 6)"), "{html}");
+        assert!(html.contains("1 of 20"), "{html}");
+        assert!(html.contains("12-12 22:37"));
+        let (code, html) = route(&mut Shadow { present: false }, "/system");
+        assert_eq!(code, 200);
+        assert!(!html.contains("Shadow compute"));
+        let (_, html) = get("/system");
+        assert!(!html.contains("Shadow compute"), "the default fake has no such table");
     }
 
     /// A database with the two logs; the stage name carries markup to prove it is escaped.

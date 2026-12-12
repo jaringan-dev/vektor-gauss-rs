@@ -371,3 +371,7 @@ Atas permintaan pemilik: binary `vg-record` diganti atomik (hash 98b7cbec…; ya
 ## 2026-12-12: tahap 6 langkah 4, skrip pemeriksaan bayangan
 
 `deploy/check_shadow.sql` (baca-saja, login `vg_rec_ro`): 12 baris terakhir, satu baris per sesi (baris konklusif terbaru), hitungan hari `same` dari 20 (mulai sesi 11 Desember), sesi bursa tanpa baris konklusif, dan rincian selisih hanya untuk sesi yang baris terbarunya `different`. Dijalankan di VPS: 1 dari 20. Bagian rincian diuji dengan baris buatan di sandbox lokal (transaksi dibatalkan); uji itu menemukan rincian lama tetap tampil setelah ada baris `same` yang menggantikan, lalu diperbaiki.
+
+## 2026-12-12: web, panel bayangan di halaman System
+
+Tab Status halaman System menampilkan "Shadow compute (stage 6)": hari `same` dari 20, hari `different`, dan 12 baris terakhir `v2.shadow_runs`; hanya bila tabel itu ada dan terbaca (di sandbox lokal tanpa tabel panel tidak muncul). Tes: escape, panel hadir dan absen, 111 tes `vg-web`. Dilihat pada sandbox lokal dengan baris asli sesi 11 Desember. Belum dipasang di VPS.

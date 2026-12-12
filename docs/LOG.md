@@ -347,3 +347,7 @@ Diukur pasif di VPS (`run_log` baca-saja, GET ke `:8787` dan `:8088` dari dalam 
 ## 2026-12-12: halaman Rust dipercepat (cache hasil hitungan, query idle)
 
 Diukur dengan pelacak baru (`VG_WEB_TRACE=1`): satu query pemuatan menghabiskan 1,4 sampai 1,5 detik dari 1,9 detik per halaman; 75 ms di Postgres, sisanya di klien (240 ribu baris, 250 sesi) ditambah hitungan lengan. Perbaikan: cache satu sesi di memori (`crates/vg-web/src/cache.rs`) dan `MATERIALIZED` pada query `idle` `/market`. Hasil: halaman panas 0,01 sampai 0,08 detik, `/market` 1,27 menjadi 0,21 detik. 36 halaman dibandingkan dengan binary sebelumnya pada database yang sama: tidak ada beda. Memori proses naik sekitar 90 MB selama cache terisi. Belum dipasang di VPS.
+
+## 2026-12-12: tahap 6 disetujui (hanya compute), langkah 1 selesai
+
+Pemilik menyetujui [STAGE6-PLAN](spec/STAGE6-PLAN.md): bayangan hanya untuk `compute`, pengambilan data tetap Python, DDL dan hak atas permintaan. Hak di VPS diperiksa baca-saja: `vg_v2` hanya menulis skema `v2`; `vg_rec_ro` kurang sepuluh `SELECT` untuk pemuat sesi dan pembandingan. Rancangan disederhanakan: `tests/live_parity.rs` sudah membandingkan hitungan Rust dengan nilai tersimpan Python, jadi bayangan hanya menulis satu baris ringkasan per malam ke `v2.shadow_runs`, tanpa menyimpan nilai hitungan. Draf `sql/v2_shadow_schema.sql` (diuji lokal, dibatalkan) dan `sql/v2_shadow_reader.sql` (belum diuji di VPS, hanya `SELECT`); tidak ada yang dijalankan di VPS.

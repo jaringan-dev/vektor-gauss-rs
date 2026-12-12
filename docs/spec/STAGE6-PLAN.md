@@ -1,6 +1,6 @@
 ---
 id: spec-stage6-plan
-title: "Rencana tahap 6: EOD bayangan (usulan, menunggu keputusan pemilik)"
+title: "Rencana tahap 6: EOD bayangan (disetujui pemilik 2026-12-12: hanya compute)"
 type: spec
 status: current
 updated: 2026-12-12
@@ -12,7 +12,7 @@ supersedes: []
 
 # Rencana tahap 6: EOD bayangan
 
-Usulan, belum disetujui. Tidak ada kode, izin, atau perubahan di VPS yang dikerjakan sebelum pemilik memutuskan.
+Disetujui pemilik 2026-12-12 (empat keputusan di bagian 5). Dikerjakan satu langkah satu commit; setiap perubahan di VPS (DDL, GRANT, pasang) hanya atas permintaan pemilik.
 
 ## 1. Apa yang diminta tahap 6
 
@@ -32,32 +32,40 @@ Usulan, belum disetujui. Tidak ada kode, izin, atau perubahan di VPS yang dikerj
 | **B. `vg-sources` selain IDX** | Pengambil data arjum, KSEI, PDF dalam Rust | **Ditunda.** Bayangan harus memanggil feed berkuota bersama; keputusan kuota arjum belum ada (batas 2027-01-02); manfaat kecil |
 | **C. `vg-cli`** (urutan EOD, notifikasi) | Orkestrasi dan Telegram dalam Rust | **Ditunda.** Notifikasi ganda membingungkan dan urutan EOD akan berubah bersama keputusan A dan B; bukan tempat risiko hitungan |
 
-## 4. Usulan: hanya lingkup A
+## 4. Rancangan (disederhanakan setelah langkah 1)
 
-- **Apa dibangun.** Satu perintah di `vg-record` yang memuat sesi (pemuat yang sama dengan web), menjalankan `vg-core`, dan menulis hasil ke satu tabel bayangan di skema `v2` (satu baris per saham per sesi, kolom sama dengan `signal_components` ditambah tag). Dijalankan oleh timer perekam yang sudah ada sesudah EOD Python selesai, bukan timer baru.
-- **Pembanding.** Skrip SQL baca-saja (`deploy/check_shadow.sql`, pola `deploy/check_forward.sql`) yang membandingkan tabel bayangan dengan `signal_components` dan `signal_log` Python: jumlah baris, 47 kolom, tag, per sesi; daftar selisih.
-- **Lulus bila.** 20 hari bursa berturut-turut dengan nol selisih, atau selisih yang sebabnya sudah dijelaskan dan dicatat (kriteria sama dengan M2). Bila mulai pekan depan, 20 hari bursa jatuh sekitar pertengahan Januari 2027 (libur akhir tahun dapat menggeser).
-- **Yang dibuktikan.** Hitungan Rust sama dengan Python pada data yang datang sesudah pembekuan. **Yang tidak dibuktikan:** pengambilan data, notifikasi, dan urutan EOD; itu tetap Python.
-- **Izin yang diperlukan.** `CREATE TABLE` satu tabel di skema `v2` (DDL dijalankan pemilik, seperti `sql/v2_schema.sql`); `vg_v2` perlu membaca tabel input dan `signal_components`/`signal_log` produksi (belum diperiksa apa yang sudah dimilikinya). Tidak ada izin tulis ke tabel produksi.
-- **Beban.** `compute` Rust 1 sampai 2 detik per sesi pada data lokal ditambah pemuatan sekitar 1,2 detik, di luar jam EOD; diabaikan terhadap malam 18 sampai 25 menit.
+Tes `crates/vg-db/tests/live_parity.rs` sudah melakukan pembandingan yang dibutuhkan: memuat sesi dengan `vg_db::load_session`, menghitung dengan `vg_core`, lalu membandingkan dengan `signal_components` dan `signal_log` yang disimpan Python (16 sesi, nol selisih). Maka bayangan **tidak menyimpan nilai hitungan**; ia hanya menjalankan pembandingan itu tiap malam dan menulis **satu baris ringkasan**.
 
-## 5. Keputusan yang dibutuhkan
+- **Perintah.** `vg-record shadow [--date D]`: memuat sesi lewat `PgSource` (role baca), menghitung, membandingkan sel demi sel (toleransi relatif 1e-9, sama dengan paritas sebelumnya) dan tag, lalu menulis satu baris ke `v2.shadow_runs`: status (`same`, `different`, `skipped`, `failed`), jumlah saham di kedua sisi, sel dibandingkan dan berbeda, selisih tag, dan 8.000 karakter pertama rincian selisih. Dijalankan oleh timer perekam yang sudah ada, sesudah perekaman, bukan timer baru.
+- **Tidak menyentuh produksi.** Membaca tabel produksi; menulis hanya `v2.shadow_runs` (hanya-tambah, pemicu penolak ubah dan hapus, seperti `recorder_runs`).
+- **Lulus bila.** 20 hari bursa dengan status `same`, atau `different` yang sebabnya dijelaskan dan dicatat (kriteria M2). Hitungan dimulai pada **malam pertama perintah berjalan di VPS** (tanggal dicatat di [STATUS](../STATUS.md)). Libur akhir tahun dapat menggeser selesai ke akhir Januari 2027.
+- **Yang dibuktikan.** Hitungan Rust sama dengan Python pada data yang datang sesudah pembekuan. **Bukan** pengambilan data, notifikasi, atau urutan EOD (tetap Python).
+- **Hari data kurang** (misalnya langkah broker berhenti): status `skipped` dengan alasan, bukan `different`, supaya selisih yang berasal dari data tidak terhitung sebagai selisih hitungan. Dasarnya: jumlah saham dan keberadaan baris `broker_levels` sesi itu.
 
-1. Setuju tahap 6 dibatasi pada lingkup A sekarang, B dan C ditunda sampai sesudah keputusan kuota arjum dan 2027-03-01?
-2. Konfirmasi bahwa pengambilan data tetap Python ([STATUS](../STATUS.md), menunggu pemilik nomor 1). Tanpa ini tahap 6 tidak punya dasar.
-3. Izin DDL tabel bayangan di skema `v2` dan pemeriksaan hak baca `vg_v2` (saya siapkan SQL-nya; Anda yang menjalankan).
-4. Kapan mulai menghitung 20 hari bursa.
+## 5. Keputusan pemilik (2026-12-12: "setuju semua")
 
-## 6. Urutan kerja bila disetujui (satu langkah, satu commit, izin per langkah)
+1. Tahap 6 dibatasi pada `compute` bayangan; pengambil data selain IDX dan orkestrasi EOD ditunda sampai sesudah keputusan kuota arjum dan 2027-03-01: **disetujui**.
+2. Pengambilan data tetap Python: **disetujui**.
+3. DDL tabel bayangan di skema `v2` dan hak baca tambahan: **disetujui**, dijalankan pemilik atas permintaan (draf di langkah 1).
+4. Tanggal mulai: tidak disebut; dipakai malam pertama perintah berjalan (bagian 4).
 
-1. Periksa hak baca `vg_v2` (baca-saja di VPS) dan susun DDL tabel bayangan.
-2. Bangun perintah bayangan dan uji lokal pada 16 sesi yang sudah terbukti (harus nol selisih, bila tidak ada yang salah dengan perintahnya).
-3. Anda menjalankan DDL; saya pasang perintah di timer perekam.
-4. Pemeriksaan harian dengan `check_shadow.sql`, dicatat di [STATUS](../STATUS.md); hitungan 20 hari bursa dimulai.
-5. Ringkasan hasil di [LOG](../LOG.md) dan perbarui [ROADMAP](../ROADMAP.md) (M6 sebagian).
+## 6. Langkah kerja
 
-## 7. Yang belum diketahui
+1. **Hak baca `vg_v2` dan role pembaca: selesai 2026-12-12** (bagian 7).
+2. Bangun `vg-record shadow` dan uji lokal pada 16 sesi yang sudah terbukti (harus `same`; bila tidak, perintahnya yang salah). Termasuk tes dengan sumber palsu.
+3. Pemilik menjalankan `sql/v2_shadow_schema.sql` dan `sql/v2_shadow_reader.sql` di VPS; sandi dan env tidak berubah (role dan URL perekam yang sama).
+4. Pasang binary dan tambahkan pemanggilan ke timer perekam (atas permintaan).
+5. Pemeriksaan harian dengan `deploy/check_shadow.sql` (baca-saja), dicatat di [STATUS](../STATUS.md); setelah 20 hari bursa, ringkasan di [LOG](../LOG.md) dan [ROADMAP](../ROADMAP.md) (M6 sebagian).
 
-- Hak baca `vg_v2` pada tabel input dan tabel Python.
-- Apakah `compute` Python dua putaran (pass 1 dan 2) memberi hasil akhir yang sama dengan satu hitungan Rust bila dijalankan sesudah EOD selesai (paritas 16 sesi dibuat terhadap tabel akhir, sehingga seharusnya ya).
-- Perilaku pada hari dengan data tidak lengkap (misalnya `broker_illiquid` berhenti karena disk): selisih bisa berasal dari data, bukan hitungan. Pembanding harus memisahkan keduanya.
+## 7. Hasil langkah 1: hak di VPS (diperiksa baca-saja, 2026-12-12)
+
+- `vg_v2` (penulis perekam): hanya `INSERT` dan `SELECT` pada tiga tabel skema `v2` (`recorder_runs`, `setup_events`, `setup_snapshot`); **tidak ada** hak pada tabel `public`. Cukup untuk menulis `v2.shadow_runs` sesudah DDL; tidak perlu hak baru pada tabel produksi.
+- `vg_rec_ro` (pembaca perekam, dipakai lewat `VG_RO_URL`): hanya `trading_calendar`, `price_bars`, `signal_components`, `broker_levels`. Pemuat sesi `vg-db` membaca dua belas tabel dan pembandingan membaca `signal_log`, jadi **kurang sepuluh `SELECT`**: `broker_flows`, `broker_inventory`, `corp_actions`, `disclosure_filings`, `disclosure_holdings`, `done_by_price`, `free_float_monthly`, `index_bars`, `ownership_monthly`, `signal_log`. Draf: `sql/v2_shadow_reader.sql` (hanya `SELECT`, belum dijalankan).
+- `vg_ro` (role baca lama) sudah punya semuanya, tetapi sandinya milik produksi Python; tidak dipakai dan tidak disalin.
+- Draf DDL: `sql/v2_shadow_schema.sql` (belum dijalankan). Diuji lokal dalam transaksi yang dibatalkan: tabel terbentuk, `INSERT` jalan, `UPDATE` ditolak, status di luar daftar ditolak.
+
+## 8. Yang belum diketahui
+
+- Waktu `vg-record shadow` pada data VPS (diperkirakan sekitar 2 detik hitung ditambah 1 sampai 2 detik muat).
+- Aturan tepat pemisah `skipped` dan `different` (bagian 4) akan ditetapkan saat membangun perintah, dengan tes.
+- Pada hari dengan data tidak lengkap, nilai tersimpan Python bisa sendiri tidak lengkap; pembanding hanya menilai hitungan, bukan kelengkapan.

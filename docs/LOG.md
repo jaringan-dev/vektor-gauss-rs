@@ -355,3 +355,7 @@ Pemilik menyetujui [STAGE6-PLAN](spec/STAGE6-PLAN.md): bayangan hanya untuk `com
 ## 2026-12-12: tahap 6 langkah 2, `vg-record shadow`
 
 Perintah bayangan dibangun: `vg_db::shadow` (pembanding murni) dan `vg-record shadow` (satu baris ringkasan ke `v2.shadow_runs`). Tes `live_parity` dialihkan ke fungsi yang sama dan dijalankan baca-saja pada 16 sesi nyata: nol selisih sel dan tag (sekitar 40.800 sel per sesi). 201 tes lolos. Belum dipasang dan belum menulis ke database mana pun; langkah 3 butuh Anda menjalankan dua berkas SQL di VPS.
+
+## 2026-12-12: tahap 6 langkah 3a, DDL dan hak dijalankan di VPS
+
+Atas permintaan pemilik, `sql/v2_shadow_schema.sql` dan `sql/v2_shadow_reader.sql` dijalankan sebagai postgres (exit 0). Verifikasi baca-saja: `v2.shadow_runs` ada (0 baris) dengan pemicu `refuse` dan `refuse_truncate`; `vg_v2` INSERT dan SELECT, `vg_rec_ro`/`vg_ro`/`vg_web_ro` hanya SELECT; `vg_rec_ro` membaca 14 dari 14 tabel yang dibutuhkan, tanpa hak selain SELECT; `vg_v2` tanpa hak di `public`. Binary dan timer belum disentuh.

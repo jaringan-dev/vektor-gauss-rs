@@ -1,6 +1,6 @@
 # vg-web
 
-Local, read-only pages for Vektor Gauss v2 (stage 5, first slice). Not deployed anywhere; see D-021.
+Read-only pages for Vektor Gauss v2 (stage 5). Runs locally on a sandbox database (D-021) and on the VPS behind an ssh tunnel, loopback only, no login screen (D-022; `deploy/vg-web-v2.service`, `local/vg-tunnel`).
 
 ```
 local/vg web [PORT]     # http://127.0.0.1:8088/ ; needs VG_RO_URL (role vg_rec_ro, from local/.env)

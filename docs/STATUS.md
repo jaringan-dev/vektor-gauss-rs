@@ -30,7 +30,7 @@ Per 2026-12-10, **tahap 4 (perekam harian) selesai** dan pendaftaran pertanyaan 
 ## Berikutnya
 
 1. **Pemeriksaan berkala perekam** dengan `deploy/check_forward.sql` (cara di berkas itu): status `ok`, baris `forward` = jumlah saham, daftar sesi tanpa catatan forward kosong. Terakhir dicek 2026-12-10 23:20 WIB: semua terpenuhi.
-2. Tahap 5 sudah dimulai lokal. Halaman `/stock` sudah dilengkapi (grafik harga, indikator berdefinisi, riwayat flow; 2026-12-12). Berikutnya: autentikasi dan proksi sebelum ada yang dipasang di VPS.
+2. Tahap 5 (`vg-web`): peta 8 halaman selesai dan terpasang di VPS (2026-12-12). Tidak ada halaman web yang tersisa kecuali Running trade langsung, yang menunggu perekam tahap 6. Pekerjaan web berikutnya hanya perapian kecil atas permintaan.
 
 ## Menunggu pemilik
 

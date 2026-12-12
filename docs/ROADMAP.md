@@ -3,7 +3,7 @@ id: roadmap
 title: "Roadmap v2: tahap, tonggak, dan ketergantungan"
 type: roadmap
 status: current
-updated: 2026-12-10
+updated: 2026-12-12
 stage: all
 tags: [roadmap, stages, milestones, M1, M2, M3, M4, M5, M6, M7, dependencies]
 aliases: []
@@ -26,7 +26,7 @@ Tabel ini memuat tahap 0 sampai 7 proyek Vektor Gauss v2 (Rust), kriteria lulusn
 | 3 | `technical` dan `setup`; frekuensi A/B/C; pembekuan | Test per rumus; parameter beku | M3 | Selesai: parameter 2.0.0 beku |
 | 3d | Uji retrospektif tersegel | Status bukti tercatat | M4 (sebagian) | Selesai satu kali: `Inconclusive` |
 | 4 | Skema `v2`, perekam harian forward, D.5 keluar, `/eval` | Sinyal dicatat pada harinya | M4 | **Selesai** 2026-12-10: sesi 2026-12-10 dicatat pukul 20:00 pada harinya (830 saham, semua `forward`), tidak ada sesi terlewat sejak 2026-12-09 |
-| 5 | `vg-web`, mulai dari `/stock` | Angka flow sama dengan Python (hanya yang punya padanan); halaman setup jalan | M5 | **Dimulai 2026-12-10** ([D-021](DECISIONS.md#d-021-lingkungan-lokal-sandbox-dan-vg-web-v0-baca-saja-hanya-loopback-bukan-bukti)): v0 lokal (`/`, `/stock`, `/eval`, `/health`) jalan di localhost; belum ada autentikasi, belum boleh di VPS |
+| 5 | `vg-web`, mulai dari `/stock` | Angka flow sama dengan Python (hanya yang punya padanan); halaman setup jalan | M5 | **Dimulai 2026-12-10, peta 8 halaman selesai dan terpasang di VPS 2026-12-12** ([D-021](DECISIONS.md#d-021-lingkungan-lokal-sandbox-dan-vg-web-v0-baca-saja-hanya-loopback-bukan-bukti), [D-022](DECISIONS.md#d-022-akses-ke-vg-web-di-vps-terowongan-ssh), [PAGES-PLAN](spec/PAGES-PLAN.md)): Today, Setups, Stock, Screener, Market, Brokers, Evidence, System, plus `/help` dan `/search`; baca-saja, loopback, dibuka lewat terowongan ssh, tanpa layar login. Tersisa: tampilan Running trade langsung (tahap 6, perekam milik Python) |
 | 6 | `vg-sources`, `vg-cli`, EOD bayangan | Hasil sama selama >= 20 hari bursa | M6 | Belum; di sini `PgSource` pertama dijalankan di VPS |
 | 7 | Penggantian Python | Sesudah 2027-03-01, keputusan pemilik, amandemen register | M7 | Belum |
 

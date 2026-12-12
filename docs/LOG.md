@@ -339,3 +339,7 @@ Kotak pencarian `/go` kini membuka saham bila kodenya ada di `tickers`, dan bila
 ## 2026-12-12: urut klik pada judul kolom
 
 Semua tabel `vg-web` bisa diurutkan dengan mengklik judul kolom (naik, klik lagi turun, panah di judul). Dilakukan di peramban oleh skrip inline kecil (`SORT_JS` di `ui.rs`); tidak ada permintaan ke server dan tidak ada sumber luar, sehingga CSP tidak berubah. Angka, `Rp15.69T`, persen dibaca sebagai angka; tanggal dan jam sebagai teks urut; sel bukan angka (tanda hubung) selalu di akhir. Tabel yang dipotong server per halaman (Insider, 50 baris) hanya terurut di baris yang tampil. Diuji di Chrome pada Search, Financials dan Insider.
+
+## 2026-12-12: tahap 0c, ukuran dasar kecepatan Python
+
+Diukur pasif di VPS (`run_log` baca-saja, GET ke `:8787` dan `:8088` dari dalam server). EOD biasa 18 sampai 25 menit; `compute` 10 sampai 15 detik per putaran (sekitar 2%); sisanya pengambilan data dan langkah Python lain. Dugaan "query per saham memperlambat compute" tidak terbukti. Halaman Python cepat berulang karena cache (0,02 sampai 0,22 detik; dingin sekitar 1,4); `vg-web-v2` 0,8 sampai 1,9 detik per permintaan tanpa cache. Rincian dan batasan metode di [RUST-DESIGN](spec/RUST-DESIGN.md) bagian 1a. Target belum ditetapkan.

@@ -3,7 +3,7 @@ id: spec-rust-design
 title: "Desain rombak ke Rust (Vektor Gauss v2)"
 type: spec
 status: current
-updated: 2026-12-09
+updated: 2026-12-12
 stage: "all"
 tags: [architecture, crates, stages, risks, cloudflare, idx python]
 aliases: [V2-RUST-DESIGN.md]
@@ -31,14 +31,36 @@ yang berasal dari sana ditandai **[ringkasan]**; daftar field struct di dokumen 
 |---|---|---|
 | Kode terlalu rumit | Engine, akses data, dan web terpisah per crate; `vg-core` tanpa akses DB dan jaringan | Hitungan dan SQL bercampur di `engine/__init__.py`; `collect.py` 1.772 baris, `__main__.py` 1.625 baris |
 | Keandalan | Data kosong bertipe `Option` di `vg-core`; tidak ada pengganti diam-diam dengan 0 | Ada beberapa tempat yang memakai 0 (bagian 5) |
-| Kecepatan | Durasi compute EOD dan waktu buka halaman turun terhadap ukuran dasar | **Belum diukur** |
+| Kecepatan | Durasi compute EOD dan waktu buka halaman turun terhadap ukuran dasar | **Ukuran dasar ada** (2026-12-12, bagian 1a di bawah) |
 | Memakai Rust | `vg-core` lulus uji kesetaraan | Scoring lulus pada data acak dan 20 sesi asli; tag belum |
 
-**Soal kecepatan:** `compute_day` menjalankan beberapa query **per saham** (bar, perubahan saham, KSEI dua kali,
+**Soal kecepatan (dugaan awal, sudah diukur di bagian 1a):** `compute_day` menjalankan beberapa query **per saham** (bar, perubahan saham, KSEI dua kali,
 free float, broker, scoring). Dengan sekitar 960 saham, waktu bisa banyak habis di bolak-balik database, dan itu
 tidak hilang hanya karena ganti bahasa. Ini dugaan dari membaca kode, bukan hasil ukur. Ukur dulu (durasi per
 langkah dari log run, waktu muat halaman utama dan `/stock`) sebelum menetapkan target. Mengukur di produksi
 perlu izin.
+
+### 1a. Ukuran dasar kecepatan Python (tahap 0c, diukur 2026-12-12)
+
+Hanya pembacaan pasif di VPS: `run_log` (baca-saja) dan GET ke dashboard Python (`:8787`) dan `vg-web-v2` (`:8088`) dari dalam server, 5 kali tiap halaman, tanpa terowongan. Tidak ada yang ditulis atau diubah.
+
+**Malam EOD.** `run_log.finished_at` sama dengan `started_at` (baris ditulis di akhir langkah), jadi durasi langkah diperkirakan dari jeda antar langkah berurutan; angka berikut batas atas yang ikut memuat tunggu jaringan.
+- Hari bursa biasa 23 Nov sampai 11 Des: 18 sampai 25 menit dari 18:45 WIB (11 Des: 24 menit, 377 run, selesai 19:09). Hari lebih lambat: 2 Des 50 menit, 7 Des 36, 9 Des 62. Tiga hari lebih dari tiga jam (26 Nov 235 menit, 4 Des 212, 10 Des 191) karena run susulan setelah pukul 21:00; penyebabnya belum diselidiki.
+- `compute` (dua putaran, sekitar 945 saham): **10 sampai 15 detik per putaran**, stabil pada 16 run sejak 1 Des. Itu sekitar 2% dari 24 menit.
+- Terbesar di malam 11 Des: `collect_disclosure` 242 detik, `collect_free_float` 163, `collect_broker_full` 154, `edge_inference` 109, `paper_update` 90, `flag_signals` 53. Bagian terbesar waktu adalah pengambilan data dari feed (jaringan dan batas laju), bukan hitungan.
+- Kesimpulan: dugaan bahwa `compute_day` lambat karena query per saham **tidak terbukti**. Mengganti bahasa tidak akan memendekkan EOD secara berarti; keuntungan Rust di tahap 6 bukan kecepatan.
+
+**Halaman (median dari 5, di dalam server).**
+
+| Halaman | Python `:8787` | Rust `:8088` |
+|---|---|---|
+| `/` | 0,22 s (pertama 1,39 s) | 1,56 s |
+| `/market` | 0,02 s (pertama 1,36 s) | 0,77 s |
+| `/screener` | 0,07 s | 1,57 s |
+| halaman saham (BBCA) | `/inventory` 0,07 s, `/seasonality` 0,02 s | `/stock/BBCA` 1,72 s, tab flow 1,89 s, season 1,73 s |
+| `/eval` atau `/track-record` | 0,16 s | 0,01 s |
+
+Python memakai cache dalam proses, jadi panggilan berulang hampir seketika; panggilan dingin pertama sekitar 1,4 detik. `vg-web-v2` tidak punya cache dan menghitung ulang tiap permintaan (hitungan lengan dan baris dari seluruh saham), jadi tiap panggilan sebanding dengan panggilan dingin Python. Perbandingannya bukan sama dengan sama: Python berulang cepat karena cache, bukan karena lebih efisien. Target web yang masuk akal: waktu dingin di bawah 1 detik dan, untuk halaman yang hitungannya sudah disimpan perekam (`v2.setup_snapshot`), baca dari sana alih-alih menghitung ulang. Target resmi belum ditetapkan; itu keputusan pemilik.
 
 ## 2. Batas
 

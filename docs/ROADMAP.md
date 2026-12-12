@@ -20,7 +20,7 @@ Tabel ini memuat tahap 0 sampai 7 proyek Vektor Gauss v2 (Rust), kriteria lulusn
 
 | Tahap | Isi | Lulus bila | Tonggak | Status |
 |---|---|---|---|---|
-| 0 | Ukur kecepatan Python; uji IDX dan PDF dari Rust | Angka dan hasil tercatat | M1 | 0a PDF lulus pada 2 contoh; **0b IDX dari Rust gagal (403 Cloudflare)**; 0c ukur kecepatan belum |
+| 0 | Ukur kecepatan Python; uji IDX dan PDF dari Rust | Angka dan hasil tercatat | M1 | 0a PDF lulus pada 2 contoh; **0b IDX dari Rust gagal (403 Cloudflare)**; 0c ukur kecepatan **selesai 2026-12-12** ([RUST-DESIGN bagian 1a](spec/RUST-DESIGN.md)): compute 10 sampai 15 detik per putaran dari EOD 18 sampai 25 menit, jadi waktu habis di pengambilan data, bukan hitungan |
 | 1 | `vg-core`: scoring dan batas pasti broker | Setara Python | M2 (sebagian) | Selesai |
 | 2 | `vg-core` komponen dan tag; `vg-db` baca | Sama dengan Python pada >= 20 sesi asli | M2 | Selesai: 16 sesi persis, 4 sesi beda dengan sebab terjelaskan. `PgSource` belum pernah jalan di DB hidup |
 | 3 | `technical` dan `setup`; frekuensi A/B/C; pembekuan | Test per rumus; parameter beku | M3 | Selesai: parameter 2.0.0 beku |

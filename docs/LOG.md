@@ -363,3 +363,7 @@ Atas permintaan pemilik, `sql/v2_shadow_schema.sql` dan `sql/v2_shadow_reader.sq
 ## 2026-12-12: tahap 6 langkah 3b, uji kering di VPS
 
 Binary musl baru dikirim sebagai `~/vg-record/vg-record.new` (binary perekam yang jalan tidak diganti). `vg-record shadow --dry-run` di VPS lewat login `vg_rec_ro`: sesi 10 dan 11 Desember (dua sesi forward, di luar 16 sesi pembangunan) `same`, 830/834 saham, 40.670/40.866 sel, nol selisih; 1,18 detik dan 26 MB. Tidak menulis apa pun. Draf `deploy/vg-shadow.service` (sama dengan servis perekam kecuali perintah) dan `deploy/vg-shadow.timer` (setiap 15 menit pada menit :07, 20:07 sampai 07:07 WIB) dibuat; belum dipasang.
+
+## 2026-12-12: tahap 6 langkah 3b selesai, bayangan berjalan
+
+Atas permintaan pemilik: binary `vg-record` diganti atomik (hash 98b7cbec…; yang lama disimpan `vg-record.prev`), `vg-shadow.service` dan `vg-shadow.timer` dipasang di `/etc/systemd/system` dan diaktifkan; `vg-record.timer` dan servis perekam tidak diubah. Eksekusi pertama timer 22:37 WIB (Result=success): sesi 11 Desember `same`, 834/834 saham, 40.866 sel, nol selisih, satu baris di `v2.shadow_runs`. Perekam forward sesudahnya tetap "already recorded". Hari hitung ke-1 dari 20 = sesi 11 Desember (koreksi dari perkiraan "malam Senin": sesi default adalah hari bursa terakhir).

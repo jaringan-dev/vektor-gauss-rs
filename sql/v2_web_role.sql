@@ -9,7 +9,7 @@ ALTER ROLE vg_web_ro SET statement_timeout = '60s';
 GRANT SELECT ON public.trading_calendar, public.price_bars, public.price_adj, public.signal_components, public.broker_levels,
     public.broker_flows_full, public.index_bars, public.tickers, public.corp_actions, public.corp_events, public.disclosure_filings,
     public.free_float_monthly, public.holders_1pct, public.hsc_events, public.ownership_monthly, public.trading_halts,
-    public.run_log, public.feed_call_log, public.disclosure_holdings TO vg_web_ro;
+    public.run_log, public.feed_call_log, public.disclosure_holdings, public.trade_tape, public.trade_flow_1m TO vg_web_ro;
 GRANT USAGE ON SCHEMA v2 TO vg_web_ro;
 GRANT SELECT ON v2.setup_snapshot, v2.recorder_runs TO vg_web_ro;
 COMMIT;

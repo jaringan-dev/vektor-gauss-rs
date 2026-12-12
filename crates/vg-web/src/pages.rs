@@ -121,6 +121,17 @@ pub struct Stock {
     /// Loaded only for its own tab.
     pub ownership: Option<Ownership>,
     pub season: Option<SeasonTab>,
+    /// Loaded only for the Tape tab: `Some(None)` where this database has no tape tables.
+    pub tape: Option<Option<TapeTab>>,
+}
+
+pub struct TapeTab {
+    /// Sessions with minute rows for the stock, newest first.
+    pub days: Vec<String>,
+    pub day: String,
+    pub summary: crate::tape::Day,
+    pub big: Vec<crate::tape::Big>,
+    pub big_n: usize,
 }
 
 pub struct Ownership {
@@ -686,6 +697,7 @@ pub fn stock(ctx: &Ctx, x: &Stock, tab: Option<&str>) -> String {
         ("evidence", "Setup and evidence"),
         ("ownership", "Ownership"),
         ("season", "Seasonality"),
+        ("tape", "Tape"),
     ];
     let (t, shown) = tabs(
         &format!("/stock/{}", x.ticker),
@@ -777,6 +789,11 @@ Green marks ACCUMULATING and red DISTRIBUTING under the frozen 2.0.0 rules; grey
         "season" => {
             if let Some(t) = &x.season {
                 s.push_str(&season_body(x, t));
+            }
+        }
+        "tape" => {
+            if let Some(t) = &x.tape {
+                s.push_str(&tape_body(x, t));
             }
         }
         "evidence" => {
@@ -2313,6 +2330,95 @@ pub fn insider(ctx: &Ctx, i: &InsiderPage) -> String {
     )
 }
 
+fn tape_body(x: &Stock, t: &Option<TapeTab>) -> String {
+    use crate::market::{rp, thousands};
+    let Some(t) = t else {
+        return "<p class=\"mute\">This database has no trade tape (<code>trade_flow_1m</code>, <code>trade_tape</code>) to read.</p>".into();
+    };
+    if t.days.is_empty() {
+        return format!("<p class=\"mute\">No tape is stored for {}.</p>", esc(&x.ticker));
+    }
+    let base = format!("/stock/{}?date={}&tab=tape", x.ticker, x.session);
+    let mut s = String::from("<p>Session: ");
+    s.push_str(
+        &t.days
+            .iter()
+            .take(10)
+            .map(|d| {
+                if *d == t.day {
+                    format!("<b>{}</b>", esc(d))
+                } else {
+                    format!("<a href=\"{}\">{}</a>", esc(&format!("{base}&day={d}")), esc(d))
+                }
+            })
+            .collect::<Vec<_>>()
+            .join(" | "),
+    );
+    s.push_str("</p>");
+    let d = &t.summary;
+    let net = d.buy_val - d.sell_val;
+    s.push_str(&tiles(&[
+        tile(
+            "Buy-labelled",
+            &rp(Some(d.buy_val), false),
+            &format!("{} trades", thousands(Some(d.n_buy))),
+        ),
+        tile(
+            "Sell-labelled",
+            &rp(Some(d.sell_val), false),
+            &format!("{} trades", thousands(Some(d.n_sell))),
+        ),
+        tile("Net", &rp(Some(net), true), "buy minus sell"),
+        tile("Largest trade", &rp(d.largest, false), "single match"),
+    ]));
+    let bars: Vec<(Option<f64>, &str)> = d
+        .buckets
+        .iter()
+        .map(|(_, v)| (Some(*v), if *v >= 0.0 { "var(--good)" } else { "var(--bad)" }))
+        .collect();
+    if let (Some(f), Some(l)) = (d.buckets.first(), d.buckets.last()) {
+        s.push_str(&format!(
+            "<h2>Net flow by {} minutes, {}</h2>",
+            crate::tape::BUCKET_MIN,
+            esc(&t.day)
+        ));
+        s.push_str(&ui::bar_chart(&bars, &f.0, &l.0));
+    }
+    s.push_str(&format!(
+        "<h2>Large trades (at least Rp500 million), {}</h2>",
+        esc(&t.day)
+    ));
+    if t.big.is_empty() {
+        s.push_str("<p class=\"mute\">No large trade is stored for this session. Large trades are kept only for the sessions the recorder ran.</p>");
+    } else {
+        s.push_str(&format!(
+            "<p>{} stored; the newest {} are listed.</p>",
+            t.big_n,
+            t.big.len()
+        ));
+        let rows: Vec<Vec<Cell>> = t
+            .big
+            .iter()
+            .map(|b| {
+                vec![
+                    Cell::text(&b.at),
+                    Cell::raw(if b.buy {
+                        "<span class=\"up\">Buy-labelled</span>".into()
+                    } else {
+                        "<span class=\"dn\">Sell-labelled</span>".into()
+                    }),
+                    Cell::text(&thousands(Some(b.price))),
+                    Cell::text(&thousands(Some(b.lots))),
+                    Cell::text(&rp(Some(b.value), false)),
+                ]
+            })
+            .collect();
+        s.push_str(&table(&["Time", "Side", "Price", "Lots", "Value"], &rows));
+    }
+    s.push_str(&details("How to read", "<p>Buy and sell are the side the data feed labels each match with; it is documented as the aggressive side but not verified here. Flow is the rupiah on each side, summed from the recorder's minute rows; a minute with no trade has no row and no bar. The tape\'s prices are not summarised here: it holds off-market (negotiated) prints, so its low and high are much wider than the day\'s real range; use the price chart. Large trades are kept for good; ordinary trades are not stored, so this tab shows flow and large trades, never the full list of trades. This is a record of what was labelled, not a signal, and none of it is tested.</p>"));
+    s
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2422,6 +2528,7 @@ mod tests {
             streak: 0,
             ownership: None,
             season: None,
+            tape: None,
         };
         for tab in [None, Some("flow"), Some("evidence"), Some(EVIL)] {
             assert!(!stock(&ctx(), &st, tab).contains("<img"), "{tab:?}");

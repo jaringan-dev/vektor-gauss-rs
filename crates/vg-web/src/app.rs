@@ -4,7 +4,7 @@ use crate::pages::{self, Ladder, Run, SetupRow};
 use crate::ui::Ctx;
 use crate::{
     brokers, coverage, evidence, insider, inventory, market, movers, ownership, pipeline, retail, screener, season,
-    setupscreen, stalker,
+    setupscreen, stalker, tape,
 };
 use crate::{txchart, valid_date, valid_ticker};
 use vg_core::contracts::Date;
@@ -322,7 +322,7 @@ fn stock(
         .then(|| stock_brokers(src, ticker, &date, window))
         .transpose()?;
     // the chart is only drawn on the first tab, which is also what an unknown tab falls back to
-    let chart = if matches!(tab, Some("flow" | "evidence" | "ownership" | "season")) {
+    let chart = if matches!(tab, Some("flow" | "evidence" | "ownership" | "season" | "tape")) {
         Vec::new()
     } else {
         price_history(src, ticker, session, window)?
@@ -330,6 +330,9 @@ fn stock(
     // `ticker` matched a computed row above, so it is a stored stock code
     let ownership = (tab == Some("ownership"))
         .then(|| ownership_tab(src, ticker, &date))
+        .transpose()?;
+    let tape = (tab == Some("tape"))
+        .then(|| tape_tab(src, ticker, query))
         .transpose()?;
     let season = (tab == Some("season"))
         .then(|| {
@@ -358,9 +361,92 @@ fn stock(
             brokers,
             ownership,
             season,
+            tape,
         },
         tab,
     )))
+}
+
+/// Minute flow and large trades of one stock for one recorded session; `None` where the database has no tape tables.
+fn tape_tab(src: &mut dyn Source, ticker: &str, query: &str) -> Result<Option<pages::TapeTab>, String> {
+    let have = src
+        .query(
+            "SELECT (coalesce(has_table_privilege(to_regclass('public.trade_flow_1m'), 'SELECT'), false) \
+AND coalesce(has_table_privilege(to_regclass('public.trade_tape'), 'SELECT'), false))::text",
+        )
+        .map_err(err)?;
+    if have.first().and_then(|r| r[0].as_deref()) != Some("true") {
+        return Ok(None);
+    }
+    // `ticker` matched a computed row, so it is a stored stock code and safe to put in the statement
+    let days: Vec<String> = src
+        .query(&format!(
+            "SELECT DISTINCT session_date::text FROM trade_flow_1m WHERE ticker = '{ticker}' ORDER BY 1 DESC LIMIT {}",
+            tape::DAYS
+        ))
+        .map_err(err)?
+        .iter()
+        .filter_map(|r| r[0].clone())
+        .collect();
+    let day = query_param(query, "day")
+        .filter(|d| days.contains(d))
+        .or_else(|| days.first().cloned());
+    let Some(day) = day else {
+        return Ok(Some(pages::TapeTab {
+            days,
+            day: String::new(),
+            summary: Default::default(),
+            big: Vec::new(),
+            big_n: 0,
+        }));
+    };
+    let f = |c: &Option<String>| rows::f64_opt(c).map_err(err);
+    let mut minutes = Vec::new();
+    for r in src
+        .query(&format!(
+            "SELECT minute::int, n_buy::float8, n_sell::float8, buy_val::float8, sell_val::float8, max_val::float8 FROM trade_flow_1m WHERE ticker = '{ticker}' AND session_date = DATE '{day}' ORDER BY minute"
+        ))
+        .map_err(err)?
+    {
+        minutes.push(tape::MinuteRow {
+            minute: rows::text(&r[0]).map_err(err)?.parse().unwrap_or(0),
+            n_buy: f(&r[1])?.unwrap_or(0.0),
+            n_sell: f(&r[2])?.unwrap_or(0.0),
+            buy_val: f(&r[3])?.unwrap_or(0.0),
+            sell_val: f(&r[4])?.unwrap_or(0.0),
+            max_val: f(&r[5])?,
+        });
+    }
+    let big_n: usize = one(
+        src,
+        &format!("SELECT count(*) FROM trade_tape WHERE big AND ticker = '{ticker}' AND session_date = DATE '{day}'"),
+    )?
+    .parse()
+    .unwrap_or(0);
+    let mut big = Vec::new();
+    for r in src
+        .query(&format!(
+            "SELECT to_char(at, 'HH24:MI:SS'), side, price::float8, lots::float8, value::float8 FROM trade_tape WHERE big AND ticker = '{ticker}' \
+AND session_date = DATE '{day}' ORDER BY id DESC LIMIT {}",
+            tape::BIG_ROWS
+        ))
+        .map_err(err)?
+    {
+        big.push(tape::Big {
+            at: rows::text(&r[0]).map_err(err)?,
+            buy: r[1].as_deref() == Some("B"),
+            price: f(&r[2])?.unwrap_or(0.0),
+            lots: f(&r[3])?.unwrap_or(0.0),
+            value: f(&r[4])?.unwrap_or(0.0),
+        });
+    }
+    Ok(Some(pages::TapeTab {
+        days,
+        day,
+        summary: tape::summarise(&minutes),
+        big,
+        big_n,
+    }))
 }
 
 /// KSEI, registry and above-1% rows of one stock up to `date`.
@@ -1738,6 +1824,82 @@ mod tests {
             "/screener?tab=insider&from=bad&to=%ZZ&ticker=%27&action=x&page=-1",
         );
         assert_eq!(c, 200, "hostile parameters still give a page");
+    }
+
+    /// Prices with a tape: two minutes of flow and one large trade; `present` false = a database without the tape tables.
+    struct Tape {
+        inner: Prices,
+        present: bool,
+    }
+
+    impl Source for Tape {
+        fn query(&mut self, sql: &str) -> Result<Rows, DbError> {
+            let row = |c: &[&str]| c.iter().map(|v| Some(v.to_string())).collect::<Vec<_>>();
+            if sql.contains("has_table_privilege") && sql.contains("trade_flow_1m") {
+                Ok(vec![row(&[if self.present { "true" } else { "false" }])])
+            } else if sql.contains("DISTINCT session_date::text FROM trade_flow_1m") {
+                Ok(vec![row(&["2026-12-11"]), row(&["2026-12-10"])])
+            } else if sql.contains("FROM trade_flow_1m") {
+                Ok(vec![
+                    row(&[
+                        "540",
+                        "3",
+                        "5",
+                        "300000000",
+                        "700000000",
+                        "400000000",
+                        "100",
+                        "101",
+                        "99",
+                        "100",
+                    ]),
+                    row(&[
+                        "560",
+                        "1",
+                        "1",
+                        "900000000",
+                        "100000000",
+                        "900000000",
+                        "100",
+                        "103",
+                        "98",
+                        "102",
+                    ]),
+                ])
+            } else if sql.contains("count(*) FROM trade_tape") {
+                Ok(vec![row(&["1"])])
+            } else if sql.contains("FROM trade_tape") {
+                Ok(vec![row(&["16:00:00", "S", "5900", "3617", "2134030000"])])
+            } else {
+                self.inner.query(sql)
+            }
+        }
+    }
+
+    #[test]
+    fn stock_tape_tab_shows_flow_and_large_trades() {
+        let mut s = Tape {
+            inner: Prices,
+            present: true,
+        };
+        let (c, h) = route(&mut s, "/stock/AVIA?tab=tape");
+        assert_eq!(c, 200);
+        assert!(h.contains("Large trades (at least Rp500 million), 2026-12-11"));
+        assert!(h.contains("Sell-labelled") && h.contains("16:00:00") && h.contains("Rp2.1B"));
+        assert!(h.contains("Rp1.2B"), "buy total 300M + 900M");
+        assert!(h.contains("day=2026-12-10"), "other sessions are offered");
+        let (c, h) = route(&mut s, "/stock/AVIA?tab=tape&day=1999-01-01");
+        assert_eq!(c, 200, "an unknown session falls back to the newest");
+        assert!(h.contains("<b>2026-12-11</b>"));
+        let (c, h) = route(
+            &mut Tape {
+                inner: Prices,
+                present: false,
+            },
+            "/stock/AVIA?tab=tape",
+        );
+        assert_eq!(c, 200);
+        assert!(h.contains("has no trade tape"));
     }
 
     #[test]

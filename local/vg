@@ -6,6 +6,7 @@
 #   load-v1 TABLE     replace a local table with the full v1 export ~/vg-data/v1/TABLE.tsv.gz (columns in common; see local/export_v1.py)
 #   load-market       create the tables of the Market page and fill them from the v1 export (sync does not refresh them)
 #   load-pipeline     fill run_log (30 days, no error text) and feed_call_log from the VPS, READ ONLY over ssh (tab Pipeline)
+#   load-tape         fill trade_tape (large trades) and trade_flow_1m (20 days, 12 liquid stocks) from the VPS, READ ONLY over ssh (tab Tape)
 #   sync [--from D]   fetch sessions newer than the local data from the VPS, READ ONLY over ssh (sql/local_sync.sql); --from D replaces sessions >= D
 #   record [D] [--dry-run]   run vg-record for a session against the local database
 #   web [PORT]        local read-only pages at http://127.0.0.1:PORT/ (default 8088); loopback only
@@ -158,6 +159,24 @@ cmd_loadpipeline() {
   done
 }
 
+# the tape of the Tape tab: read only on the VPS (BEGIN READ ONLY); a few liquid stocks only, the whole minute table has 2.4 million rows
+cmd_loadtape() {
+  sql -q -f sql/local_market_tables.sql
+  local ssh=(ssh -i "$HOME/.ssh/vg_helipod" -o IdentitiesOnly=yes -o BatchMode=yes ubuntu@vektorgauss.biz.id)
+  local tk="'BBCA','BBRI','BMRI','TLKM','ASII','UNTR','AVIA','GOTO','BUMI','ANTM','ADRO','MDKA'"
+  local t q
+  for t in trade_tape trade_flow_1m; do
+    case $t in
+      trade_tape) q="SELECT id, session_date, tn, ticker, side, at, price, lots, value, big, recv_at FROM trade_tape WHERE big AND ticker IN ($tk)" ;;
+      *) q="SELECT session_date, ticker, minute, n_buy, n_sell, buy_lot, sell_lot, buy_val, sell_val, max_val, px_high, px_low, updated_at, px_open, open_tn, px_close, close_tn FROM trade_flow_1m WHERE ticker IN ($tk) AND session_date >= current_date - 20" ;;
+    esac
+    { echo "BEGIN; TRUNCATE public.$t; COPY public.$t FROM STDIN;"
+      printf 'BEGIN READ ONLY;\\COPY (%s) TO STDOUT\nROLLBACK;\n' "$q" | "${ssh[@]}" 'sudo -n -u postgres psql -X -q -d vektorgauss'
+      echo '\.'; echo "COMMIT;"; } | sql -q
+    echo "local $t: $(sql -At -c "select count(*) from public.$t") rows"
+  done
+}
+
 cmd_loadflows() {
   local fl="$DATA/broker_flows_full.tsv.gz"
   [ -f "$fl" ] || die "no $fl: export it first (sql/flows_export.sql, see local/README.md)"
@@ -209,6 +228,7 @@ case "${1:-}" in
   load-v1) shift; cmd_loadv1 "$@" ;;
   load-market) cmd_loadmarket ;;
   load-pipeline) cmd_loadpipeline ;;
+  load-tape) cmd_loadtape ;;
   sync) shift; cmd_sync "$@" ;;
   record) shift; cmd_record "$@" ;;
   web) shift; cmd_web "$@" ;;

@@ -56,3 +56,17 @@ CREATE TABLE IF NOT EXISTS public.feed_call_log (
     day date NOT NULL, command text NOT NULL, endpoint text NOT NULL, calls integer NOT NULL, failed integer NOT NULL, updated_at timestamptz
 );
 GRANT SELECT ON public.run_log, public.feed_call_log TO vg_rec_ro;
+
+-- Stock page, tab Tape: the large trades and the minute flow of a few liquid stocks. `local/vg load-tape` fills them from the VPS, read only.
+-- Never applied to the VPS (it has the real tables).
+CREATE TABLE IF NOT EXISTS public.trade_tape (
+    id bigint PRIMARY KEY, session_date date, tn text, ticker text, side character(1), at time, price numeric, lots numeric, value numeric,
+    big boolean, recv_at timestamptz
+);
+CREATE INDEX IF NOT EXISTS trade_tape_big ON public.trade_tape (ticker, session_date) WHERE big;
+CREATE TABLE IF NOT EXISTS public.trade_flow_1m (
+    session_date date NOT NULL, ticker text NOT NULL, minute smallint NOT NULL, n_buy integer, n_sell integer, buy_lot numeric, sell_lot numeric,
+    buy_val numeric, sell_val numeric, max_val numeric, px_high numeric, px_low numeric, updated_at timestamptz, px_open numeric, open_tn text,
+    px_close numeric, close_tn text, PRIMARY KEY (ticker, session_date, minute)
+);
+GRANT SELECT ON public.trade_tape, public.trade_flow_1m TO vg_rec_ro;

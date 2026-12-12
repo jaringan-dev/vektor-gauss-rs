@@ -18,6 +18,7 @@ pub mod screener;
 pub mod season;
 pub mod setupscreen;
 pub mod stalker;
+pub mod tape;
 pub mod txchart;
 pub mod ui;
 

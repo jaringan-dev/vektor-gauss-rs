@@ -323,3 +323,7 @@ Dilihat di Chrome lewat terowongan (data server, tema terang dan gelap, jendela 
 ## 2026-12-12: tab Insider di Screener
 
 `/insider` produksi menjadi tab Insider filings di Screener (bukan halaman kesembilan, D-023 tetap delapan halaman). Sumber: `disclosure_holdings` dan `disclosure_filings`; aturan non-pasar memakai `non_market_reason` yang sudah ada di vg-core. Dibandingkan dengan modul Python `insider.py` pada data lokal 10 Nov-9 Des: 989 baris, 132 saham, 884 tampil, 105 tersembunyi, serta filter beli+direksi 413/67/380/33, baris pertama dan total per saham sama. Tautan dari tab Kepemilikan di halaman saham. Lokal: `local/vg load-market` (kini memuat `disclosure_holdings` dan `pdf_url`). Di VPS role `vg_web_ro` perlu `GRANT SELECT ON disclosure_holdings` (`sql/v2_web_role_insider.sql`), belum dijalankan.
+
+## 2026-12-12: tab Tape di halaman saham
+
+Versi baca-saja dari `/running-trade`: arus beli/jual per 15 menit dari `trade_flow_1m` dan transaksi besar (>= Rp500 juta) dari `trade_tape` untuk satu saham dan satu sesi; tanpa tampilan langsung (perekam WebSocket tetap milik Python). Total cocok dengan SQL langsung (BBCA 11 Des: beli 166,78B, jual 323,49B, 8.359/15.890 transaksi, 107 transaksi besar). Rentang harga dari tape sengaja tidak ditampilkan: tape memuat cetakan di luar pasar reguler (negosiasi), BBCA 8 Des tape 5650-7506 padahal batang harian 6000-6075. Lokal: `local/vg load-tape` (12 saham, 20 hari). Di VPS role `vg_web_ro` perlu `sql/v2_web_role_tape.sql`; belum dijalankan.

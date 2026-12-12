@@ -375,3 +375,5 @@ Atas permintaan pemilik: binary `vg-record` diganti atomik (hash 98b7cbec…; ya
 ## 2026-12-12: web, panel bayangan di halaman System
 
 Tab Status halaman System menampilkan "Shadow compute (stage 6)": hari `same` dari 20, hari `different`, dan 12 baris terakhir `v2.shadow_runs`; hanya bila tabel itu ada dan terbaca (di sandbox lokal tanpa tabel panel tidak muncul). Tes: escape, panel hadir dan absen, 111 tes `vg-web`. Dilihat pada sandbox lokal dengan baris asli sesi 11 Desember. Belum dipasang di VPS.
+
+Panel bayangan dipasang di VPS 2026-12-12 (hash vg-web 04f18c5f…, yang lama disimpan `vg-web.prev`); `vg-web-v2` aktif, hanya 127.0.0.1:8088, nol galat di jurnal; `/system`, tab Pipeline, `/` dan `/help` menjawab 200 lewat tunnel; panel menampilkan 1 dari 20 hari `same`.

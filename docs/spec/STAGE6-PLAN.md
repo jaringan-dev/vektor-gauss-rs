@@ -52,7 +52,7 @@ Tes `crates/vg-db/tests/live_parity.rs` sudah melakukan pembandingan yang dibutu
 ## 6. Langkah kerja
 
 1. **Hak baca `vg_v2` dan role pembaca: selesai 2026-12-12** (bagian 7).
-2. Bangun `vg-record shadow` dan uji lokal pada 16 sesi yang sudah terbukti (harus `same`; bila tidak, perintahnya yang salah). Termasuk tes dengan sumber palsu.
+2. **Selesai 2026-12-12 (bagian 9).** Bangun `vg-record shadow` dan uji pada 16 sesi yang sudah terbukti.
 3. Pemilik menjalankan `sql/v2_shadow_schema.sql` dan `sql/v2_shadow_reader.sql` di VPS; sandi dan env tidak berubah (role dan URL perekam yang sama).
 4. Pasang binary dan tambahkan pemanggilan ke timer perekam (atas permintaan).
 5. Pemeriksaan harian dengan `deploy/check_shadow.sql` (baca-saja), dicatat di [STATUS](../STATUS.md); setelah 20 hari bursa, ringkasan di [LOG](../LOG.md) dan [ROADMAP](../ROADMAP.md) (M6 sebagian).
@@ -69,3 +69,12 @@ Tes `crates/vg-db/tests/live_parity.rs` sudah melakukan pembandingan yang dibutu
 - Waktu `vg-record shadow` pada data VPS (diperkirakan sekitar 2 detik hitung ditambah 1 sampai 2 detik muat).
 - Aturan tepat pemisah `skipped` dan `different` (bagian 4) akan ditetapkan saat membangun perintah, dengan tes.
 - Pada hari dengan data tidak lengkap, nilai tersimpan Python bisa sendiri tidak lengkap; pembanding hanya menilai hitungan, bukan kelengkapan.
+
+## 9. Hasil langkah 2 (2026-12-12)
+
+- **Kode.** Pembanding murni di `crates/vg-db/src/shadow.rs` (`compare`, `compare_session`; toleransi relatif 1e-8 dan mutlak 1e-12, sama dengan tes paritas sebelumnya) dan penulis baris di `crates/vg-record/src/shadow.rs`; perintah `vg-record shadow` di `main.rs`. Tes `live_parity` kini memanggil `compare_session`, jadi kode yang jalan tiap malam adalah kode yang diuji pada data nyata.
+- **Uji nyata, baca-saja** (lewat ssh dan `psql`, 16 sesi 18 November sampai 9 Desember): 826 sampai 835 saham per sesi di kedua sisi, sekitar 40.800 sel per sesi, **nol selisih sel dan nol selisih tag** pada seluruh 16 sesi (199 detik, hampir semuanya ssh).
+- **Uji lokal.** 9 tes baru (`201` lolos): toleransi, selisih satu sisi, selisih tag, kolom dalam urutan yang benar, status, SQL penulis (kutip, potongan 8000 karakter, waktu mulai tak bisa menyelipkan SQL). Cabang "bukan hari bursa" dan "Python belum menyimpan" dijalankan pada database lokal dengan `--dry-run`.
+- **Aturan yang ditetapkan** (menutup butir bagian 8): status `skipped` hanya bila `signal_components` kosong sampai pukul 07:00 WIB hari berikutnya (sebelum itu perintah mencetak "waiting" dan tidak menulis apa pun, supaya timer 15 menit tidak menumpuk baris). Satu baris `same` atau `different` per sesi; perintah berikutnya melewatinya. Hari data kurang tidak dikecualikan: Rust dan Python membaca data yang sama, jadi hasilnya tetap sama bila hitungan sama.
+- **Yang belum.** Pemuatan penuh pada data VPS lewat login `vg_rec_ro` (butuh `sql/v2_shadow_reader.sql`), penulisan ke `v2.shadow_runs` (butuh `sql/v2_shadow_schema.sql`), dan waktu jalan di VPS; semuanya langkah 3 dan 4. `deploy/check_shadow.sql` dibuat di langkah 4.
+

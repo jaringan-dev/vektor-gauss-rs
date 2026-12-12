@@ -351,3 +351,7 @@ Diukur dengan pelacak baru (`VG_WEB_TRACE=1`): satu query pemuatan menghabiskan 
 ## 2026-12-12: tahap 6 disetujui (hanya compute), langkah 1 selesai
 
 Pemilik menyetujui [STAGE6-PLAN](spec/STAGE6-PLAN.md): bayangan hanya untuk `compute`, pengambilan data tetap Python, DDL dan hak atas permintaan. Hak di VPS diperiksa baca-saja: `vg_v2` hanya menulis skema `v2`; `vg_rec_ro` kurang sepuluh `SELECT` untuk pemuat sesi dan pembandingan. Rancangan disederhanakan: `tests/live_parity.rs` sudah membandingkan hitungan Rust dengan nilai tersimpan Python, jadi bayangan hanya menulis satu baris ringkasan per malam ke `v2.shadow_runs`, tanpa menyimpan nilai hitungan. Draf `sql/v2_shadow_schema.sql` (diuji lokal, dibatalkan) dan `sql/v2_shadow_reader.sql` (belum diuji di VPS, hanya `SELECT`); tidak ada yang dijalankan di VPS.
+
+## 2026-12-12: tahap 6 langkah 2, `vg-record shadow`
+
+Perintah bayangan dibangun: `vg_db::shadow` (pembanding murni) dan `vg-record shadow` (satu baris ringkasan ke `v2.shadow_runs`). Tes `live_parity` dialihkan ke fungsi yang sama dan dijalankan baca-saja pada 16 sesi nyata: nol selisih sel dan tag (sekitar 40.800 sel per sesi). 201 tes lolos. Belum dipasang dan belum menulis ke database mana pun; langkah 3 butuh Anda menjalankan dua berkas SQL di VPS.

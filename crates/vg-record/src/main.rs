@@ -1,6 +1,7 @@
 //! vg-record: the daily forward recorder (stage 4).
 //!
 //!   vg-record record  [--date YYYY-MM-DD] [--dry-run]       one attempt for a session (default: the latest trading day up to today, WIB)
+//!   vg-record shadow  [--date YYYY-MM-DD] [--dry-run]       stage 6: recompute the session with vg-core, compare with what Python stored, write one row to v2.shadow_runs
 //!   vg-record parity  --tsv FILE|- [--last N]               rows from an export (sql/freq_prices_*.sql), for parity with examples/freq_count.rs; no database
 //!   vg-record eval    --tsv FILE                            forward evaluation of the recorded rows (sql/forward_export.sql); needs the registry approval line
 //!   vg-record eval    --explore --tsv FILE|- --from D --to D  measurement check on exploration data before 2025 (never the sealed period)
@@ -12,6 +13,7 @@ use std::collections::BTreeMap;
 use std::process::ExitCode;
 
 use vg_core::Date;
+use vg_db::shadow::compare_session;
 use vg_db::PgSource;
 use vg_record::compute::{arm_counts, compute_rows, compute_rows_ref};
 use vg_record::eval::{self, Market};
@@ -19,6 +21,7 @@ use vg_record::export::{self, parse_date};
 use vg_record::forward::{self, Forward};
 use vg_record::gate::{decide, Gate};
 use vg_record::load::{count, err, load_inputs, one};
+use vg_record::shadow::{shadow_sql, status_of, Status};
 use vg_record::sqlgen::{record_sql, run_sql};
 
 fn fmt(d: Date) -> String {
@@ -90,6 +93,93 @@ fn record(args: &[String]) -> Result<ExitCode, String> {
             Ok(ExitCode::SUCCESS)
         }
     }
+}
+
+/// Stage 6: one nightly comparison of the Rust computation with the rows Python stored. Writes one row to `v2.shadow_runs`; reads production, changes nothing there.
+/// Exit code: 0 = compared (same or different: the check script reports it), already compared, nothing to do, or waiting for Python; 1 = failed or skipped past the deadline.
+fn shadow(args: &[String]) -> Result<ExitCode, String> {
+    let dry = args.iter().any(|a| a == "--dry-run");
+    let ro_url = std::env::var("VG_RO_URL").map_err(|_| "VG_RO_URL is not set")?;
+    let mut ro = PgSource::connect(&ro_url).map_err(err)?;
+    let session = match arg(args, "--date") {
+        Some(d) => parse_date(&d)?,
+        None => parse_date(&one(&mut ro, "SELECT max(session_date)::text FROM trading_calendar WHERE session_date <= (now() AT TIME ZONE 'Asia/Jakarta')::date")?)?,
+    };
+    let lit = format!("DATE '{}'", fmt(session));
+    if count(
+        &mut ro,
+        &format!("SELECT count(*) FROM trading_calendar WHERE session_date = {lit}"),
+    )? == 0
+    {
+        println!("{}: not a trading day, nothing to compare", fmt(session));
+        return Ok(ExitCode::SUCCESS);
+    }
+    if !dry
+        && count(
+            &mut ro,
+            &format!(
+                "SELECT count(*) FROM v2.shadow_runs WHERE session_date = {lit} AND status IN ('same', 'different')"
+            ),
+        )? > 0
+    {
+        println!("{}: already compared", fmt(session));
+        return Ok(ExitCode::SUCCESS);
+    }
+    let started = one(&mut ro, "SELECT now()::text")?;
+    let write = |sql: String| -> Result<(), String> {
+        let url = std::env::var("VG_V2_URL").map_err(|_| "VG_V2_URL is not set")?;
+        let mut c = postgres::Client::connect(&url, postgres::NoTls).map_err(err)?;
+        c.batch_execute(&sql).map_err(err)
+    };
+    // The comparison runs after Python's end-of-day: until it has stored the session there is nothing to compare with.
+    if count(
+        &mut ro,
+        &format!("SELECT count(*) FROM signal_components WHERE session_date = {lit}"),
+    )? == 0
+    {
+        let past = one(
+            &mut ro,
+            &format!(
+                "SELECT ((now() AT TIME ZONE 'Asia/Jakarta') >= ({lit} + 1)::timestamp + interval '7 hours')::text"
+            ),
+        )? == "true";
+        let reason = "Python has not stored this session (signal_components is empty)";
+        println!(
+            "{}: {}: {reason}",
+            fmt(session),
+            if past { "skipped" } else { "waiting" }
+        );
+        if past && !dry {
+            write(shadow_sql(
+                session,
+                &started,
+                Status::Skipped,
+                Some(reason),
+                &Default::default(),
+            ))?;
+        }
+        return Ok(if past { ExitCode::FAILURE } else { ExitCode::SUCCESS });
+    }
+    let outcome = compare_session(&mut ro, session).map_err(err)?;
+    let status = status_of(&outcome);
+    println!(
+        "{}: {}: rust {} / python {} tickers, {} cells compared, {} different, {} tag differences",
+        fmt(session),
+        status.as_str(),
+        outcome.tickers_rust,
+        outcome.tickers_python,
+        outcome.cells_compared,
+        outcome.cells_different,
+        outcome.tag_diffs
+    );
+    for line in outcome.differences.iter().take(10) {
+        println!("  {line}");
+    }
+    if !dry {
+        write(shadow_sql(session, &started, status, None, &outcome))?;
+        println!("recorded");
+    }
+    Ok(ExitCode::SUCCESS)
 }
 
 const SEALED_FROM: (i32, u8, u8) = (2025, 1, 1);
@@ -197,9 +287,10 @@ fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let out = match args.first().map(String::as_str) {
         Some("record") => record(&args[1..]),
+        Some("shadow") => shadow(&args[1..]),
         Some("parity") => parity(&args[1..]),
         Some("eval") => eval_cmd(&args[1..]),
-        _ => Err("usage: vg-record record [--date D] [--dry-run] | parity --tsv FILE|- [--last N] | eval --tsv FILE | eval --explore --tsv FILE|- --from D --to D".into()),
+        _ => Err("usage: vg-record record [--date D] [--dry-run] | shadow [--date D] [--dry-run] | parity --tsv FILE|- [--last N] | eval --tsv FILE | eval --explore --tsv FILE|- --from D --to D".into()),
     };
     match out {
         Ok(c) => c,

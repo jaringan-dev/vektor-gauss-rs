@@ -16,7 +16,7 @@ Dokumen ini DITULIS ULANG di akhir setiap sesi (bukan ditambah). Riwayat ada di 
 
 ## Sekarang
 
-Per 2026-12-10, **tahap 4 (perekam harian) selesai** dan pendaftaran pertanyaan forward **disetujui**. Forward berjalan sejak sesi 2026-12-10 (1 sesi, sinyal B 0 dari 300).
+Per 2026-12-10, **tahap 4 (perekam harian) selesai** dan pendaftaran pertanyaan forward **disetujui**. Forward berjalan sejak sesi 2026-12-10 (per 2026-12-12: 2 sesi forward, sinyal B 1 dari 300; lengan A 18 dan 15, C 2 dan 3).
 
 - Tahap 0 sampai 3 selesai ([ROADMAP](ROADMAP.md)). Parameter bagian C dan D **beku sebagai 2.0.0** ([FREEZE-1](registry/FREEZE-1.md)): mengubah berkas beku = versi baru dan jam uji mulai dari nol. Periode tersegel 2025 sampai Desember 2026 dibuka **satu kali**, hasil `Inconclusive` ([SEALED-TEST-1](registry/SEALED-TEST-1.md)); jangan diulang.
 - **Perekam berjalan** ([D-019](DECISIONS.md#d-019-perekam-harian-v2-menulis-ke-skema-v2-di-db-produksi-lewat-role-vg_v2-dijalankan-timer-di-vps)): `vg-record.timer` di VPS (tiap 15 menit 20:00 sampai 07:00 WIB) menulis ke skema `v2` lewat role `vg_v2`. Rekaman pertama: sesi 2026-12-09, 834 saham, A 23, B 0, C 0, berlabel `forward`, ditulis 00:15 WIB. Role baca `vg_rec_ro`; biner musl di `/home/ubuntu/vg-record/vg-record`; kredensial di `/home/ubuntu/.vg-record.env` (0600).
@@ -29,7 +29,7 @@ Per 2026-12-10, **tahap 4 (perekam harian) selesai** dan pendaftaran pertanyaan 
 
 ## Berikutnya
 
-1. **Pemeriksaan berkala perekam** dengan `deploy/check_forward.sql` (cara di berkas itu): status `ok`, baris `forward` = jumlah saham, daftar sesi tanpa catatan forward kosong. Terakhir dicek 2026-12-10 23:20 WIB: semua terpenuhi.
+1. **Pemeriksaan berkala perekam** dengan `deploy/check_forward.sql` (cara di berkas itu): status `ok`, baris `forward` = jumlah saham, daftar sesi tanpa catatan forward kosong. Terakhir dicek 2026-12-12 21:15 WIB: semua terpenuhi (run 4, 5, 6 semuanya `ok`; sesi 2026-12-09, 10, 11 tercatat 834, 830, 834 saham, semua `forward`; tidak ada sesi terlewat; timer aktif).
 2. Tahap 5 (`vg-web`): peta 8 halaman selesai dan terpasang di VPS (2026-12-12). Tidak ada halaman web yang tersisa kecuali Running trade langsung, yang menunggu perekam tahap 6. Pekerjaan web berikutnya hanya perapian kecil atas permintaan.
 
 ## Menunggu pemilik

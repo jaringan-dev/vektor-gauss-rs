@@ -367,3 +367,7 @@ Binary musl baru dikirim sebagai `~/vg-record/vg-record.new` (binary perekam yan
 ## 2026-12-12: tahap 6 langkah 3b selesai, bayangan berjalan
 
 Atas permintaan pemilik: binary `vg-record` diganti atomik (hash 98b7cbec…; yang lama disimpan `vg-record.prev`), `vg-shadow.service` dan `vg-shadow.timer` dipasang di `/etc/systemd/system` dan diaktifkan; `vg-record.timer` dan servis perekam tidak diubah. Eksekusi pertama timer 22:37 WIB (Result=success): sesi 11 Desember `same`, 834/834 saham, 40.866 sel, nol selisih, satu baris di `v2.shadow_runs`. Perekam forward sesudahnya tetap "already recorded". Hari hitung ke-1 dari 20 = sesi 11 Desember (koreksi dari perkiraan "malam Senin": sesi default adalah hari bursa terakhir).
+
+## 2026-12-12: tahap 6 langkah 4, skrip pemeriksaan bayangan
+
+`deploy/check_shadow.sql` (baca-saja, login `vg_rec_ro`): 12 baris terakhir, satu baris per sesi (baris konklusif terbaru), hitungan hari `same` dari 20 (mulai sesi 11 Desember), sesi bursa tanpa baris konklusif, dan rincian selisih hanya untuk sesi yang baris terbarunya `different`. Dijalankan di VPS: 1 dari 20. Bagian rincian diuji dengan baris buatan di sandbox lokal (transaksi dibatalkan); uji itu menemukan rincian lama tetap tampil setelah ada baris `same` yang menggantikan, lalu diperbaiki.

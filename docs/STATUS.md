@@ -42,7 +42,7 @@ Urut menurut mendesaknya:
 4. Syarat 300 sinyal untuk uji forward: pada laju B sekitar 0,33 sampai 0,42 per hari itu butuh sekitar 2,9 sampai 3,7 tahun (estimasi). Terima, turunkan, atau ubah.
 5. Aturan `is_confirmed` (jendela flow 5 hari): hanya pemilik yang menetapkan; tidak menghalangi apa pun sekarang.
 
-6. **Tahap 6 (disetujui 2026-12-12, [STAGE6-PLAN](spec/STAGE6-PLAN.md)):** hanya `compute` bayangan. Langkah 1 (hak di VPS) selesai; draf `sql/v2_shadow_schema.sql` dan `sql/v2_shadow_reader.sql` siap, **dijalankan di VPS 2026-12-12 atas permintaan Anda**. Langkah 2 selesai: `vg-record shadow` dibangun dan lolos 16 sesi nyata (nol selisih), belum dipasang. Langkah 3a selesai (kedua berkas SQL dijalankan dan diverifikasi). Berikutnya langkah 3b: pasang binary dan tambahkan pemanggilan ke timer perekam (butuh izin terpisah).
+6. **Tahap 6 (disetujui 2026-12-12, [STAGE6-PLAN](spec/STAGE6-PLAN.md)):** hanya `compute` bayangan. Langkah 1 (hak di VPS) selesai; draf `sql/v2_shadow_schema.sql` dan `sql/v2_shadow_reader.sql` siap, **dijalankan di VPS 2026-12-12 atas permintaan Anda**. Langkah 2 selesai: `vg-record shadow` dibangun dan lolos 16 sesi nyata (nol selisih), belum dipasang. Langkah 3a selesai (kedua berkas SQL dijalankan dan diverifikasi). Langkah 3b: uji kering di VPS lolos (sesi 10 dan 11 Desember `same`, 1,2 detik, 26 MB; binary baru ada di `~/vg-record/vg-record.new`, belum dipakai). Draf `deploy/vg-shadow.service` dan `deploy/vg-shadow.timer` siap; belum dipasang (menunggu izin Anda).
 
 ## Tenggat
 

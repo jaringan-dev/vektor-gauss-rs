@@ -1,0 +1,12 @@
+[Unit]
+Description=Vektor Gauss v2 shadow compute: every 15 minutes from 20:07 to 07:07 WIB, after the recorder; waits until Python has stored the session (STAGE6-PLAN)
+
+[Timer]
+OnCalendar=*-*-* 20..23:07/15:00 Asia/Jakarta
+OnCalendar=*-*-* 00..06:07/15:00 Asia/Jakarta
+OnCalendar=*-*-* 07:07:00 Asia/Jakarta
+AccuracySec=10s
+Persistent=false
+
+[Install]
+WantedBy=timers.target

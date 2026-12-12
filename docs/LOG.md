@@ -359,3 +359,7 @@ Perintah bayangan dibangun: `vg_db::shadow` (pembanding murni) dan `vg-record sh
 ## 2026-12-12: tahap 6 langkah 3a, DDL dan hak dijalankan di VPS
 
 Atas permintaan pemilik, `sql/v2_shadow_schema.sql` dan `sql/v2_shadow_reader.sql` dijalankan sebagai postgres (exit 0). Verifikasi baca-saja: `v2.shadow_runs` ada (0 baris) dengan pemicu `refuse` dan `refuse_truncate`; `vg_v2` INSERT dan SELECT, `vg_rec_ro`/`vg_ro`/`vg_web_ro` hanya SELECT; `vg_rec_ro` membaca 14 dari 14 tabel yang dibutuhkan, tanpa hak selain SELECT; `vg_v2` tanpa hak di `public`. Binary dan timer belum disentuh.
+
+## 2026-12-12: tahap 6 langkah 3b, uji kering di VPS
+
+Binary musl baru dikirim sebagai `~/vg-record/vg-record.new` (binary perekam yang jalan tidak diganti). `vg-record shadow --dry-run` di VPS lewat login `vg_rec_ro`: sesi 10 dan 11 Desember (dua sesi forward, di luar 16 sesi pembangunan) `same`, 830/834 saham, 40.670/40.866 sel, nol selisih; 1,18 detik dan 26 MB. Tidak menulis apa pun. Draf `deploy/vg-shadow.service` (sama dengan servis perekam kecuali perintah) dan `deploy/vg-shadow.timer` (setiap 15 menit pada menit :07, 20:07 sampai 07:07 WIB) dibuat; belum dipasang.

@@ -3,8 +3,8 @@
 use crate::pages::{self, Ladder, Run, SetupRow};
 use crate::ui::Ctx;
 use crate::{
-    brokers, coverage, evidence, insider, inventory, market, movers, ownership, pipeline, retail, screener, season,
-    setupscreen, stalker, tape,
+    brokers, coverage, evidence, financials, insider, inventory, market, movers, ownership, pipeline, retail, screener,
+    season, setupscreen, stalker, tape,
 };
 use crate::{txchart, valid_date, valid_ticker};
 use vg_core::contracts::Date;
@@ -322,7 +322,10 @@ fn stock(
         .then(|| stock_brokers(src, ticker, &date, window))
         .transpose()?;
     // the chart is only drawn on the first tab, which is also what an unknown tab falls back to
-    let chart = if matches!(tab, Some("flow" | "evidence" | "ownership" | "season" | "tape")) {
+    let chart = if matches!(
+        tab,
+        Some("flow" | "evidence" | "ownership" | "season" | "tape" | "financials")
+    ) {
         Vec::new()
     } else {
         price_history(src, ticker, session, window)?
@@ -333,6 +336,9 @@ fn stock(
         .transpose()?;
     let tape = (tab == Some("tape"))
         .then(|| tape_tab(src, ticker, query))
+        .transpose()?;
+    let financials = (tab == Some("financials"))
+        .then(|| financials_tab(src, ticker))
         .transpose()?;
     let season = (tab == Some("season"))
         .then(|| {
@@ -362,9 +368,46 @@ fn stock(
             ownership,
             season,
             tape,
+            financials,
         },
         tab,
     )))
+}
+
+/// The newest quarterly statements of one stock; `None` where the database has no statements table.
+fn financials_tab(src: &mut dyn Source, ticker: &str) -> Result<Option<financials::Financials>, String> {
+    let have = src
+        .query(
+            "SELECT coalesce(has_table_privilege(to_regclass('public.financial_statements'), 'SELECT'), false)::text",
+        )
+        .map_err(err)?;
+    if have.first().and_then(|r| r[0].as_deref()) != Some("true") {
+        return Ok(None);
+    }
+    // `ticker` matched a computed row, so it is a stored stock code and safe to put in the statement
+    let mut rows = Vec::new();
+    for r in src
+        .query(&format!(
+            "SELECT report_type, year::int, quarter::int, label, data::text FROM financial_statements WHERE ticker = '{ticker}' AND period = 'quarterly' \
+AND (year, quarter) IN (SELECT year, quarter FROM financial_statements WHERE ticker = '{ticker}' AND period = 'quarterly' \
+GROUP BY year, quarter ORDER BY year DESC, quarter DESC LIMIT {})",
+            financials::QUARTERS
+        ))
+        .map_err(err)?
+    {
+        // a row whose JSON cannot be read is left out, not guessed
+        let Ok(data) = serde_json::from_str(r[4].as_deref().unwrap_or("")) else {
+            continue;
+        };
+        rows.push(financials::StatementRow {
+            report_type: rows::text(&r[0]).map_err(err)?,
+            year: rows::text(&r[1]).map_err(err)?.parse().unwrap_or(0),
+            quarter: rows::text(&r[2]).map_err(err)?.parse().unwrap_or(0),
+            label: r[3].clone().unwrap_or_default(),
+            data,
+        });
+    }
+    Ok(Some(financials::build(&rows)))
 }
 
 /// Minute flow and large trades of one stock for one recorded session; `None` where the database has no tape tables.
@@ -1900,6 +1943,69 @@ mod tests {
         );
         assert_eq!(c, 200);
         assert!(h.contains("has no trade tape"));
+    }
+
+    /// Prices with statements: one income statement whose account path carries markup; `present` false = no statements table.
+    struct Fin {
+        inner: Prices,
+        present: bool,
+    }
+
+    impl Source for Fin {
+        fn query(&mut self, sql: &str) -> Result<Rows, DbError> {
+            let row = |c: &[&str]| c.iter().map(|v| Some(v.to_string())).collect::<Vec<_>>();
+            if sql.contains("has_table_privilege") && sql.contains("financial_statements") {
+                Ok(vec![row(&[if self.present { "true" } else { "false" }])])
+            } else if sql.contains("FROM financial_statements") {
+                Ok(vec![
+                    row(&[
+                        "INCOME_STATEMENT",
+                        "2026",
+                        "3",
+                        "Q3 2026",
+                        r#"{"laba_rugi": 30.5e12, "pendapatan_usaha": 100e12, "<b>x</b>": {"y": 1}}"#,
+                    ]),
+                    row(&["INCOME_STATEMENT", "2026", "2", "Q2 2026", r#"{"laba_rugi": 10e9}"#]),
+                    row(&["BALANCE_SHEET", "2026", "3", "Q3 2026", "not json"]),
+                ])
+            } else {
+                self.inner.query(sql)
+            }
+        }
+    }
+
+    #[test]
+    fn stock_financials_tab_shows_accounts_and_escapes() {
+        let (c, h) = route(
+            &mut Fin {
+                inner: Prices,
+                present: true,
+            },
+            "/stock/AVIA?tab=financials",
+        );
+        assert_eq!(c, 200);
+        assert!(
+            h.contains("Rp30.50T") && h.contains("Rp100.00T") && h.contains("Rp10.0B"),
+            "values in rupiah words"
+        );
+        assert!(h.contains("Q3 2026") && h.contains("Q2 2026"));
+        assert!(
+            h.contains("&lt;b&gt;x&lt;/b&gt;") && !h.contains("<b>x</b>"),
+            "account names are escaped"
+        );
+        assert!(
+            !h.contains("Balance sheet, Q3"),
+            "a statement that is not valid JSON is left out, not guessed"
+        );
+        let (c, h) = route(
+            &mut Fin {
+                inner: Prices,
+                present: false,
+            },
+            "/stock/AVIA?tab=financials",
+        );
+        assert_eq!(c, 200);
+        assert!(h.contains("has no financial statements"));
     }
 
     #[test]

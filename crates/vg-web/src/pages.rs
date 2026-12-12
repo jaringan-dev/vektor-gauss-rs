@@ -123,6 +123,8 @@ pub struct Stock {
     pub season: Option<SeasonTab>,
     /// Loaded only for the Tape tab: `Some(None)` where this database has no tape tables.
     pub tape: Option<Option<TapeTab>>,
+    /// Loaded only for the Financials tab: `Some(None)` where this database has no statements table.
+    pub financials: Option<Option<crate::financials::Financials>>,
 }
 
 pub struct TapeTab {
@@ -698,6 +700,7 @@ pub fn stock(ctx: &Ctx, x: &Stock, tab: Option<&str>) -> String {
         ("ownership", "Ownership"),
         ("season", "Seasonality"),
         ("tape", "Tape"),
+        ("financials", "Financials"),
     ];
     let (t, shown) = tabs(
         &format!("/stock/{}", x.ticker),
@@ -794,6 +797,11 @@ Green marks ACCUMULATING and red DISTRIBUTING under the frozen 2.0.0 rules; grey
         "tape" => {
             if let Some(t) = &x.tape {
                 s.push_str(&tape_body(x, t));
+            }
+        }
+        "financials" => {
+            if let Some(f) = &x.financials {
+                s.push_str(&financials_body(x, f));
             }
         }
         "evidence" => {
@@ -2419,6 +2427,54 @@ fn tape_body(x: &Stock, t: &Option<TapeTab>) -> String {
     s
 }
 
+fn financials_body(x: &Stock, f: &Option<crate::financials::Financials>) -> String {
+    use crate::market::rp;
+    let Some(f) = f else {
+        return "<p class=\"mute\">This database has no financial statements (<code>financial_statements</code>) to read.</p>".into();
+    };
+    if f.quarters.is_empty() {
+        return format!(
+            "<p class=\"mute\">No quarterly statement is stored for {}.</p>",
+            esc(&x.ticker)
+        );
+    }
+    let mut s = String::from("<h2>Main accounts</h2>");
+    let rows: Vec<Vec<Cell>> = f
+        .headline
+        .iter()
+        .map(|(label, cells)| {
+            let mut row = vec![Cell::text(label)];
+            row.extend(
+                cells
+                    .iter()
+                    .map(|v| Cell::text(&v.map_or("-".to_string(), |v| rp(Some(v), false)))),
+            );
+            row
+        })
+        .collect();
+    let mut head = vec!["Account"];
+    head.extend(f.quarters.iter().map(String::as_str));
+    s.push_str(&table(&head, &rows));
+    s.push_str("<p class=\"mute\">A dash means the account was not found under a name this page recognises (a bank has no single revenue line, for example); it does not mean zero.</p>");
+    for (title, label, accounts) in &f.latest {
+        let rows: Vec<Vec<Cell>> = accounts
+            .iter()
+            .map(|a| {
+                vec![
+                    Cell::text(&crate::financials::pretty(&a.path)),
+                    Cell::text(&crate::market::thousands(Some(a.value))),
+                ]
+            })
+            .collect();
+        s.push_str(&details(
+            &format!("{title}, {label}, as received ({} accounts)", accounts.len()),
+            &table(&["Account", "Value (rupiah, per share for per-share lines)"], &rows),
+        ));
+    }
+    s.push_str(&details("How to read", "<p>These are the statements the company filed, delivered by the data feed and shown without adjustment. Account names are the company's own and differ by sector; the short table picks only accounts whose name it recognises exactly. The source does not say whether a quarter's income or cash-flow figure is for that quarter or cumulative for the year, so no quarter-to-quarter change is computed or compared here. Amounts are in rupiah (Rp1.23T = 1.23 trillion). This describes what was reported; it is not a signal and none of it is tested.</p>"));
+    s
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2529,6 +2585,7 @@ mod tests {
             ownership: None,
             season: None,
             tape: None,
+            financials: None,
         };
         for tab in [None, Some("flow"), Some("evidence"), Some(EVIL)] {
             assert!(!stock(&ctx(), &st, tab).contains("<img"), "{tab:?}");

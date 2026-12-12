@@ -7,6 +7,7 @@
 #   load-market       create the tables of the Market page and fill them from the v1 export (sync does not refresh them)
 #   load-pipeline     fill run_log (30 days, no error text) and feed_call_log from the VPS, READ ONLY over ssh (tab Pipeline)
 #   load-tape         fill trade_tape (large trades) and trade_flow_1m (20 days, 12 liquid stocks) from the VPS, READ ONLY over ssh (tab Tape)
+#   load-financials   fill financial_statements (quarterly, 12 liquid stocks) from the VPS, READ ONLY over ssh (tab Financials)
 #   sync [--from D]   fetch sessions newer than the local data from the VPS, READ ONLY over ssh (sql/local_sync.sql); --from D replaces sessions >= D
 #   record [D] [--dry-run]   run vg-record for a session against the local database
 #   web [PORT]        local read-only pages at http://127.0.0.1:PORT/ (default 8088); loopback only
@@ -177,6 +178,18 @@ cmd_loadtape() {
   done
 }
 
+# the statements of the Financials tab: read only on the VPS (BEGIN READ ONLY); a few liquid stocks, quarterly rows only
+cmd_loadfinancials() {
+  sql -q -f sql/local_market_tables.sql
+  local ssh=(ssh -i "$HOME/.ssh/vg_helipod" -o IdentitiesOnly=yes -o BatchMode=yes ubuntu@vektorgauss.biz.id)
+  local tk="'BBCA','BBRI','BMRI','TLKM','ASII','UNTR','AVIA','GOTO','BUMI','ANTM','ADRO','MDKA'"
+  local q="SELECT ticker, report_type, period, year, quarter, label, data FROM financial_statements WHERE period = 'quarterly' AND ticker IN ($tk)"
+  { echo "BEGIN; TRUNCATE public.financial_statements; COPY public.financial_statements FROM STDIN;"
+    printf 'BEGIN READ ONLY;\\COPY (%s) TO STDOUT\nROLLBACK;\n' "$q" | "${ssh[@]}" 'sudo -n -u postgres psql -X -q -d vektorgauss'
+    echo '\.'; echo "COMMIT;"; } | sql -q
+  echo "local financial_statements: $(sql -At -c "select count(*) from public.financial_statements") rows"
+}
+
 cmd_loadflows() {
   local fl="$DATA/broker_flows_full.tsv.gz"
   [ -f "$fl" ] || die "no $fl: export it first (sql/flows_export.sql, see local/README.md)"
@@ -229,6 +242,7 @@ case "${1:-}" in
   load-market) cmd_loadmarket ;;
   load-pipeline) cmd_loadpipeline ;;
   load-tape) cmd_loadtape ;;
+  load-financials) cmd_loadfinancials ;;
   sync) shift; cmd_sync "$@" ;;
   record) shift; cmd_record "$@" ;;
   web) shift; cmd_web "$@" ;;

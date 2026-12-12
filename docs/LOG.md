@@ -327,3 +327,7 @@ Dilihat di Chrome lewat terowongan (data server, tema terang dan gelap, jendela 
 ## 2026-12-12: tab Tape di halaman saham
 
 Versi baca-saja dari `/running-trade`: arus beli/jual per 15 menit dari `trade_flow_1m` dan transaksi besar (>= Rp500 juta) dari `trade_tape` untuk satu saham dan satu sesi; tanpa tampilan langsung (perekam WebSocket tetap milik Python). Total cocok dengan SQL langsung (BBCA 11 Des: beli 166,78B, jual 323,49B, 8.359/15.890 transaksi, 107 transaksi besar). Rentang harga dari tape sengaja tidak ditampilkan: tape memuat cetakan di luar pasar reguler (negosiasi), BBCA 8 Des tape 5650-7506 padahal batang harian 6000-6075. Lokal: `local/vg load-tape` (12 saham, 20 hari). Di VPS role `vg_web_ro` perlu `sql/v2_web_role_tape.sql`; belum dijalankan.
+
+## 2026-12-12: tab Financials di halaman saham
+
+Bagian fundamental dari `/research` produksi menjadi tab Financials: tujuh akun utama untuk 8 kuartal (akun dipilih hanya bila nama persisnya dikenal, jika tidak tanda hubung) dan laporan lengkap kuartal terbaru apa adanya, dari `financial_statements`. Dibandingkan dengan `company.py` pada data lokal (8 saham x 7 akun x 8 kuartal = 56 baris): sama persis. Sumber tidak menyebut apakah angka kuartal kumulatif, jadi tidak ada perubahan antar kuartal yang dihitung. Urutan akun mengikuti nama (tanpa `preserve_order`, agar tidak menambah paket). Lokal: `local/vg load-financials`. Di VPS role `vg_web_ro` perlu `sql/v2_web_role_financials.sql`; belum dijalankan.

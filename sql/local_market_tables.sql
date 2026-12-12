@@ -70,3 +70,11 @@ CREATE TABLE IF NOT EXISTS public.trade_flow_1m (
     px_close numeric, close_tn text, PRIMARY KEY (ticker, session_date, minute)
 );
 GRANT SELECT ON public.trade_tape, public.trade_flow_1m TO vg_rec_ro;
+
+-- Stock page, tab Financials: the quarterly statements of a few liquid stocks. `local/vg load-financials` fills them from the VPS, read only.
+-- Never applied to the VPS (it has the real table).
+CREATE TABLE IF NOT EXISTS public.financial_statements (
+    ticker text NOT NULL, report_type text NOT NULL, period text NOT NULL, year smallint, quarter smallint, label text, data jsonb
+);
+CREATE INDEX IF NOT EXISTS financial_statements_ticker ON public.financial_statements (ticker, period, year, quarter);
+GRANT SELECT ON public.financial_statements TO vg_rec_ro;

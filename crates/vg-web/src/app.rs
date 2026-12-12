@@ -4,7 +4,7 @@ use crate::pages::{self, Ladder, Run, SetupRow};
 use crate::ui::Ctx;
 use crate::{
     brokers, coverage, evidence, financials, insider, inventory, market, movers, ownership, pipeline, retail, screener,
-    season, setupscreen, stalker, tape,
+    search, season, setupscreen, stalker, tape,
 };
 use crate::{txchart, valid_date, valid_ticker};
 use vg_core::contracts::Date;
@@ -372,6 +372,27 @@ fn stock(
         },
         tab,
     )))
+}
+
+/// Stocks seen in the last 60 days whose code starts with `q` or whose name contains it; `q` is already cleaned (`search::clean`).
+fn search_hits(src: &mut dyn Source, q: &str) -> Result<Vec<pages::SearchHit>, String> {
+    let sql = format!(
+        "SELECT t.ticker, coalesce(t.name, ''), p.close::float8, p.prev::float8 FROM tickers t \
+LEFT JOIN price_bars p ON p.ticker = t.ticker AND p.session_date = (SELECT max(session_date) FROM price_bars) \
+WHERE t.last_seen >= (SELECT max(session_date) FROM price_bars) - 60 AND (t.ticker LIKE '{q}%' OR upper(t.name) LIKE '%{q}%') \
+ORDER BY (t.ticker = '{q}') DESC, (t.ticker LIKE '{q}%') DESC, t.ticker LIMIT {}",
+        search::LIMIT
+    );
+    let mut out = Vec::new();
+    for r in src.query(&sql).map_err(err)? {
+        out.push(pages::SearchHit {
+            ticker: rows::text(&r[0]).map_err(err)?,
+            name: r[1].clone().unwrap_or_default(),
+            close: rows::f64_opt(&r[2]).map_err(err)?,
+            prev: rows::f64_opt(&r[3]).map_err(err)?,
+        });
+    }
+    Ok(out)
 }
 
 /// The newest quarterly statements of one stock; `None` where the database has no statements table.
@@ -1656,11 +1677,56 @@ fn query_param(q: &str, key: &str) -> Option<String> {
 pub fn route(src: &mut dyn Source, url: &str) -> (u16, String) {
     let (path, query) = url.split_once('?').unwrap_or((url, ""));
     if path == "/go" {
-        let q = query_param(query, "q").unwrap_or_default().trim().to_uppercase();
-        return if valid_ticker(&q) {
-            (302, format!("/stock/{q}"))
-        } else {
+        let text = search::clean(&insider::decode(&query_param(query, "q").unwrap_or_default()));
+        if valid_ticker(&text)
+            && one(src, &format!("SELECT count(*) FROM tickers WHERE ticker = '{text}'")).is_ok_and(|n| n != "0")
+        {
+            return (302, format!("/stock/{text}"));
+        }
+        return if text.is_empty() {
             (302, "/".into())
+        } else {
+            (302, format!("/search?q={}", insider::encode(&text)))
+        };
+    }
+    if path == "/help" {
+        return (
+            200,
+            pages::help(&Ctx {
+                banner: &banner(src),
+                active: "",
+            }),
+        );
+    }
+    if path == "/search" {
+        let q = search::clean(&insider::decode(&query_param(query, "q").unwrap_or_default()));
+        let hits = if q.is_empty() {
+            Ok(Vec::new())
+        } else {
+            search_hits(src, &q)
+        };
+        return match hits {
+            Ok(h) => (
+                200,
+                pages::search(
+                    &Ctx {
+                        banner: &banner(src),
+                        active: "",
+                    },
+                    &q,
+                    &h,
+                ),
+            ),
+            Err(e) => {
+                eprintln!("vg-web: {path}: {e}");
+                (
+                    500,
+                    pages::error_page(&Ctx {
+                        banner: &banner(src),
+                        active: "",
+                    }),
+                )
+            }
         };
     }
     if path == "/health" {
@@ -2071,12 +2137,79 @@ mod tests {
     }
 
     #[test]
-    fn search_box_redirects_only_to_valid_tickers() {
+    fn search_box_goes_to_a_stock_or_to_the_search_page() {
         assert_eq!(get("/go?q=avia"), (302, "/stock/AVIA".into()));
-        assert_eq!(get("/go?q=%20bbca"), (302, "/".into())); // encoded text is not decoded: safest answer is home
-        assert_eq!(get("/go?q=%3Cscript%3E"), (302, "/".into()));
-        assert_eq!(get("/go?q=A;DROP"), (302, "/".into()));
+        assert_eq!(get("/go?q=%20bbca"), (302, "/stock/BBCA".into()));
+        let go = |u: &str| route(&mut Names, u);
+        assert_eq!(
+            go("/go?q=%3Cscript%3E"),
+            (302, "/search?q=SCRIPT".into()),
+            "hostile text is reduced, never echoed raw"
+        );
+        assert_eq!(go("/go?q=A;DROP"), (302, "/search?q=ADROP".into()));
+        assert_eq!(go("/go?q=bank+central"), (302, "/search?q=BANK%20CENTRAL".into()));
+        assert_eq!(go("/go?q=%27%22%25"), (302, "/".into()), "nothing usable left is home");
         assert_eq!(get("/go"), (302, "/".into()));
+    }
+
+    /// Answers every count with 0 (no such ticker) and the search statement with two stocks, one name carrying markup.
+    struct Names;
+
+    impl Source for Names {
+        fn query(&mut self, sql: &str) -> Result<Rows, DbError> {
+            let row = |c: &[Option<&str>]| c.iter().map(|v| v.map(str::to_string)).collect::<Vec<_>>();
+            if sql.contains("FROM tickers WHERE ticker") {
+                Ok(vec![row(&[Some("0")])])
+            } else if sql.contains("FROM tickers t") {
+                assert!(!sql.contains(['\\', ';', '"']), "{sql}");
+                Ok(vec![
+                    row(&[
+                        Some("BBCA"),
+                        Some("Bank Central <b>Asia</b>"),
+                        Some("5900"),
+                        Some("6025"),
+                    ]),
+                    row(&[Some("BBRI"), None, None, None]),
+                ])
+            } else if sql.contains("current_database") {
+                Ok(vec![row(&[Some("vg_test")])])
+            } else {
+                Ok(vec![])
+            }
+        }
+    }
+
+    #[test]
+    fn unknown_code_goes_to_search_and_search_escapes() {
+        assert_eq!(route(&mut Names, "/go?q=BANK"), (302, "/search?q=BANK".into()));
+        let (c, h) = route(&mut Names, "/search?q=bank");
+        assert_eq!(c, 200);
+        assert!(h.contains("2 stocks match") && h.contains("href=\"/stock/BBCA\""));
+        assert!(h.contains("Bank Central &lt;b&gt;Asia&lt;/b&gt;") && !h.contains("<b>Asia"));
+        let (c, _) = route(&mut Names, "/search?q=%27%3B--%25");
+        assert_eq!(c, 200, "an injection attempt is reduced to harmless text");
+        let (c, h) = route(&mut Names, "/search");
+        assert_eq!(c, 200);
+        assert!(h.contains("Type a stock code"));
+    }
+
+    #[test]
+    fn help_page_defines_the_terms_the_pages_use() {
+        let (c, h) = get("/help");
+        assert_eq!(c, 200);
+        for t in [
+            "bpi3",
+            "overlap3",
+            "ACCUMULATING",
+            "PRIME",
+            "Not tested",
+            "1R",
+            "Sealed period",
+            "Tape",
+        ] {
+            assert!(h.contains(t), "{t}");
+        }
+        assert!(h.contains("Help and glossary"));
     }
 
     #[test]

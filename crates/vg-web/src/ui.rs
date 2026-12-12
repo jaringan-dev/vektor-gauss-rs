@@ -76,7 +76,7 @@ a{color:var(--accent);text-decoration:none}a:hover{text-decoration:underline}\
 .brand{font-weight:700;margin:0 8px 12px}.side a{display:block;padding:6px 8px;border-radius:6px;color:var(--text)}\
 .side a.on{background:var(--line);font-weight:600}.side .off{display:block;padding:6px 8px;color:var(--mute)}\
 .side .off small{font-size:10px;border:1px solid var(--line);border-radius:4px;padding:0 4px;margin-left:4px}\
-.side button{margin:14px 8px 0;background:none;border:1px solid var(--line);color:var(--mute);border-radius:6px;padding:3px 8px;cursor:pointer}\
+.side a.help{margin-top:10px;color:var(--mute);font-size:13px}.side button{margin:14px 8px 0;background:none;border:1px solid var(--line);color:var(--mute);border-radius:6px;padding:3px 8px;cursor:pointer}\
 main{padding:16px 22px;max-width:1500px;min-width:0}main>p,.lede,details p{max-width:96ch}h1{font-size:22px;margin:0}.lede{color:var(--mute);margin:2px 0 14px}\
 h2{font-size:15px;margin:22px 0 8px}form.find{margin:0 0 14px}form.find input{width:220px}input,select,button{background:var(--panel);border:1px solid var(--line);color:var(--text);border-radius:6px;padding:5px 10px}\
 .tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin:8px 0}\
@@ -129,8 +129,8 @@ pub fn page(ctx: &Ctx, title: &str, lede: &str, body: &str) -> String {
         "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\
 <title>{t} - Vektor Gauss v2</title><style>{css}</style><script>{js}</script></head><body>\
 <div class=\"ban\">{ban}</div><div class=\"app\"><nav class=\"side\"><div class=\"brand\">Vektor Gauss v2</div>{nav}\
-<button type=\"button\" onclick=\"vgTheme()\">Light / dark</button></nav><main>\
-<form class=\"find\" action=\"/go\" method=\"get\"><input name=\"q\" placeholder=\"Stock code, e.g. AVIA\" maxlength=\"12\" autocomplete=\"off\"></form>\
+<a class=\"help\" href=\"/help\">Help and glossary</a><button type=\"button\" onclick=\"vgTheme()\">Light / dark</button></nav><main>\
+<form class=\"find\" action=\"/go\" method=\"get\"><input name=\"q\" placeholder=\"Stock code or name, e.g. AVIA\" maxlength=\"40\" autocomplete=\"off\"></form>\
 <h1>{t}</h1><p class=\"lede\">{l}</p>{body}\
 <p class=\"foot\">Not tested: every figure is a description of recorded state, not evidence of an edge. Read-only; no trade advice.</p></main></div></body></html>",
         t = esc(title),

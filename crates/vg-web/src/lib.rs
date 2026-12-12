@@ -16,6 +16,7 @@ pub mod pages;
 pub mod pipeline;
 pub mod retail;
 pub mod screener;
+pub mod search;
 pub mod season;
 pub mod setupscreen;
 pub mod stalker;

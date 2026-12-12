@@ -331,3 +331,7 @@ Versi baca-saja dari `/running-trade`: arus beli/jual per 15 menit dari `trade_f
 ## 2026-12-12: tab Financials di halaman saham
 
 Bagian fundamental dari `/research` produksi menjadi tab Financials: tujuh akun utama untuk 8 kuartal (akun dipilih hanya bila nama persisnya dikenal, jika tidak tanda hubung) dan laporan lengkap kuartal terbaru apa adanya, dari `financial_statements`. Dibandingkan dengan `company.py` pada data lokal (8 saham x 7 akun x 8 kuartal = 56 baris): sama persis. Sumber tidak menyebut apakah angka kuartal kumulatif, jadi tidak ada perubahan antar kuartal yang dihitung. Urutan akun mengikuti nama (tanpa `preserve_order`, agar tidak menambah paket). Lokal: `local/vg load-financials`. Di VPS role `vg_web_ro` perlu `sql/v2_web_role_financials.sql`; belum dijalankan.
+
+## 2026-12-12: pencarian saham dan halaman Bantuan
+
+Kotak pencarian `/go` kini membuka saham bila kodenya ada di `tickers`, dan bila tidak, mengalihkan ke `/search?q=` yang mendaftar saham (25 teratas, terlihat 60 hari terakhir) dengan kode berawalan atau nama memuat teks itu. Teks dibersihkan dahulu (`search::clean`: huruf, angka, spasi, `. & -`, huruf besar, maks 40) sehingga aman dalam pola SQL dan tautan; tes mencakup tanda kutip, titik koma, `%`, `_`, markup. `/help` memuat peta halaman dan glosarium (flow broker, setup, bukti, data) dalam kata biasa, selaras dengan `docs/GLOSSARY.md`. Tidak ada tabel baru, tidak ada GRANT baru (memakai `tickers`, `price_bars`).

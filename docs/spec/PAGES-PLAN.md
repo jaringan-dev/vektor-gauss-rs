@@ -28,7 +28,7 @@ Status: **disetujui pemilik 2026-12-10** ([D-023](../DECISIONS.md#d-023-peta-hal
 | `/rotation`, `/indices`, `/groups`, `/calendar` | struktur pasar | Tab di `Market` |
 | `/coverage`, `/health` | kesehatan dan kelengkapan data | Satu `System` |
 
-Ditunda: `/running-trade` tampilan langsung (perekam WebSocket tetap milik Python, tahap 6; versi baca-saja ada sebagai tab Tape di halaman saham, 2026-12-12), `/guide` dan `/search` (menjadi bagian beranda dan bantuan). Rute `/login` dan `/watchlist/*` menunggu keputusan akses ([D-022](../DECISIONS.md#d-022-akses-ke-vg-web-di-vps-terowongan-ssh)).
+Ditunda: `/running-trade` tampilan langsung (perekam WebSocket tetap milik Python, tahap 6; versi baca-saja ada sebagai tab Tape di halaman saham, 2026-12-12), `/guide` dan `/search` (selesai 2026-12-12 sebagai `/help`, glosarium dan peta halaman, dan `/search`, hasil pencarian nama; kotak pencarian ada di setiap halaman). Rute `/login` dan `/watchlist/*` menunggu keputusan akses ([D-022](../DECISIONS.md#d-022-akses-ke-vg-web-di-vps-terowongan-ssh)).
 
 ## 2. Delapan halaman
 

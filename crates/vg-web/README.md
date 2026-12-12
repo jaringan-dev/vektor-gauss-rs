@@ -8,6 +8,8 @@ local/vg web [PORT]     # http://127.0.0.1:8088/ ; needs VG_RO_URL (role vg_rec_
 
 | Path | Shows |
 |---|---|
+| `/go?q=` , `/search?q=` | the search box: a stock code opens the stock, other text lists stocks whose code starts with it or whose name contains it (text reduced to letters, digits, space `. & -`) |
+| `/help` | what each page answers and a plain-words glossary (broker flow, setups, evidence, data) |
 | `/setups?date=&arm=a\|b\|c` | tickers of the arm with status, flow, trend, zone (D.3), 1R and 2R levels |
 | `/system?tab=status\|coverage` (`days=30\|60\|120\|250`) | rows of the latest session and recorder runs; coverage per day and source with the codes absent from a partial or gap cell (`/health` redirects here) |
 | `/screener?tab=&date=&h=` | foreign flow (IDX accounts) and foreign/retail broker flow, 1 session or the 5 before it |

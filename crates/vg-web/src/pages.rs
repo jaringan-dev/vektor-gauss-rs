@@ -2475,6 +2475,117 @@ fn financials_body(x: &Stock, f: &Option<crate::financials::Financials>) -> Stri
     s
 }
 
+pub struct SearchHit {
+    pub ticker: String,
+    pub name: String,
+    pub close: Option<f64>,
+    pub prev: Option<f64>,
+}
+
+pub fn search(ctx: &Ctx, q: &str, hits: &[SearchHit]) -> String {
+    use crate::market::thousands;
+    let mut s = String::new();
+    if q.is_empty() {
+        s.push_str("<p class=\"mute\">Type a stock code or part of a company name in the box above.</p>");
+    } else if hits.is_empty() {
+        s.push_str(&format!(
+            "<p class=\"mute\">No stock matches <b>{}</b>. Only stocks seen in the last 60 days are searched.</p>",
+            esc(q)
+        ));
+    } else {
+        s.push_str(&format!("<p>{} stocks match <b>{}</b>.</p>", hits.len(), esc(q)));
+        let rows: Vec<Vec<Cell>> = hits
+            .iter()
+            .map(|h| {
+                let chg = h
+                    .close
+                    .zip(h.prev)
+                    .filter(|(_, p)| *p > 0.0)
+                    .map(|(c, p)| (c / p - 1.0) * 100.0);
+                vec![
+                    Cell::link(&format!("/stock/{}", h.ticker), &h.ticker),
+                    Cell::text(&h.name),
+                    Cell::text(&thousands(h.close)),
+                    Cell::pct(chg),
+                ]
+            })
+            .collect();
+        s.push_str(&table(&["Stock", "Name", "Close", "Day"], &rows));
+    }
+    ui::page(ctx, "Search", "Which stock is it?", &s)
+}
+
+pub fn help(ctx: &Ctx) -> String {
+    let mut s = String::new();
+    s.push_str("<h2>What each page answers</h2><ul>\
+<li><a href=\"/\">Today</a>: the recorded state of the latest session: market tiles and how many stocks are in each arm.</li>\
+<li><a href=\"/setups\">Setups</a>: which stocks are in arm A, B or C on a session, with entry zone and levels for B.</li>\
+<li><a href=\"/screener\">Screener</a>: stocks by setup state, foreign flow, broker flow, price moves, and insider filings.</li>\
+<li><a href=\"/market\">Market</a>: index, sectors, indices, corporate calendar and groups.</li>\
+<li><a href=\"/brokers\">Brokers</a>: one broker over half of a stock, one broker over time, one stock over time, retail flow.</li>\
+<li><a href=\"/eval\">Evidence</a>: whether the arms have forward evidence yet. Returns stay withheld until the minimum is met.</li>\
+<li><a href=\"/system\">System</a>: row counts, recorder runs, data coverage and the nightly stage log.</li>\
+<li>Stock page (<code>/stock/CODE</code>): one stock: price, indicators, broker flow, setup, ownership, seasonality, tape, financials.</li></ul>");
+    s.push_str(&details("The search box", "<p>A stock code opens that stock. Anything else lists the stocks whose code starts with it or whose name contains it, among stocks seen in the last 60 days.</p>"));
+    let terms: [(&str, &[(&str, &str)]); 4] = [
+        (
+            "Broker flow",
+            &[
+                ("Broker ladder", "The 25 largest buying brokers and the 25 largest selling brokers of one stock on one session, with their gross value. It covers the median stock's traded value almost completely."),
+                ("bpi3", "Bandar Power Index of the day: the share of traded value held by the three largest buyers minus the share held by the three largest sellers. One session, not a window; symmetric around zero."),
+                ("overlap3", "How many brokers are in both the top three buyers and the top three sellers (0 to 3). The same house on both sides reads as crossing or market making, not as accumulation."),
+                ("Flow state", "ACCUMULATING: bpi3 at or above 0.10 and overlap3 below 2. DISTRIBUTING: bpi3 at or below -0.10 and overlap3 below 2. WASH: bpi3 at or above 0.10 but overlap3 of 2 or more. NEUTRAL: neither. UNKNOWN: not enough data. The 0.10 line is a frozen constant."),
+            ],
+        ),
+        (
+            "Setups",
+            &[
+                ("Liquid", "Traded value of the day at least Rp5 billion."),
+                ("Squeeze", "The 20-session Bollinger width is at or below the 10th percentile of the previous 60 widths. \"Squeeze recent\" means a squeeze on one of the 5 sessions before the day."),
+                ("Breakout", "The close is above the highest high of the previous 20 sessions."),
+                ("Status", "The first rule that matches, in this order: UNKNOWN, WASH, DISTRIBUTION, LATE_MARKUP, PRIME, WATCH, NONE. PRIME needs accumulating flow, a recent squeeze, a breakout, a trend that is not down, and a liquid stock."),
+                ("Arms A, B, C", "A: accumulating flow and liquid (flow only). B: status PRIME (flow and technical together). C: recent squeeze, breakout, trend not down, liquid (technical only). Every B stock is also in A and C."),
+                ("Zone, stop, 1R, 2R", "For B only. The entry zone comes from the average buy price of the top three buyers and the 20-day average. Stop is the lower edge of the zone minus one ATR(14). R is the zone middle minus the stop; 1R and 2R are the middle plus one and two R. A setup holds for 5 sessions."),
+            ],
+        ),
+        (
+            "Evidence",
+            &[
+                ("Not tested", "The label on every figure that has no forward result yet. It describes recorded state; it is not evidence of an edge."),
+                ("Forward and retrospective", "Forward rows are recorded each session since the freeze date. Older data, including backfilled broker ladders, is retrospective and is never called forward evidence."),
+                ("Minimum sample", "300 signals over 60 days. Below that a result is Inconclusive. Outcomes are Supported, Not supported or Inconclusive."),
+                ("Sealed period", "2025 to December 2026 was not looked at until the parameters were frozen, then opened once. The result was inconclusive."),
+            ],
+        ),
+        (
+            "Data",
+            &[
+                ("Tier 0 and tier 3", "Tier 0 is official exchange and KSEI data. Tier 3 is the third-party feed used in production."),
+                ("Backfill", "Old data fetched later. Broker ladders and bpi3 before 2 November 2026 are backfill: they are not point-in-time."),
+                ("Point-in-time", "The data had the same content as when it was available at the time (before 08:00 WIB the next day)."),
+                ("Tape", "Trades recorded during the session. Buy and sell are the side the feed labels each match with. Only large trades (Rp500 million and up) are kept individually."),
+            ],
+        ),
+    ];
+    for (group, items) in terms {
+        s.push_str(&format!("<h2>{}</h2>", esc(group)));
+        let rows: Vec<Vec<Cell>> = items
+            .iter()
+            .map(|(t, d)| {
+                vec![
+                    Cell::text(t),
+                    Cell::raw(format!("<span style=\"white-space:normal\">{}</span>", esc(d))),
+                ]
+            })
+            .collect();
+        s.push_str(&table(&["Term", "Meaning"], &rows));
+    }
+    s.push_str(
+        "<p class=\"mute\">Every figure is a description of recorded state. Nothing here is advice to buy or sell.</p>",
+    );
+    ui::page(ctx, "Help and glossary", "What do the words on these pages mean?", &s)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

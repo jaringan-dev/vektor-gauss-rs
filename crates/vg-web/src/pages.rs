@@ -2390,7 +2390,10 @@ fn tape_body(x: &Stock, t: &Option<TapeTab>) -> String {
             crate::tape::BUCKET_MIN,
             esc(&t.day)
         ));
-        s.push_str(&ui::bar_chart(&bars, &f.0, &l.0));
+        let top = d.buckets.iter().fold(0.0f64, |m, (_, v)| m.max(v.abs()));
+        s.push_str(&ui::bar_chart_scaled(&bars, &f.0, &l.0, |_| {
+            format!("+/- {}", crate::market::rp(Some(top), false))
+        }));
     }
     s.push_str(&format!(
         "<h2>Large trades (at least Rp500 million), {}</h2>",
@@ -2504,7 +2507,7 @@ pub fn search(ctx: &Ctx, q: &str, hits: &[SearchHit]) -> String {
                     .map(|(c, p)| (c / p - 1.0) * 100.0);
                 vec![
                     Cell::link(&format!("/stock/{}", h.ticker), &h.ticker),
-                    Cell::text(&h.name),
+                    Cell::raw(format!("<span class=\"txt\">{}</span>", esc(&h.name))),
                     Cell::text(&thousands(h.close)),
                     Cell::pct(chg),
                 ]
@@ -2574,7 +2577,7 @@ pub fn help(ctx: &Ctx) -> String {
             .map(|(t, d)| {
                 vec![
                     Cell::text(t),
-                    Cell::raw(format!("<span style=\"white-space:normal\">{}</span>", esc(d))),
+                    Cell::raw(format!("<span class=\"txt\">{}</span>", esc(d))),
                 ]
             })
             .collect();

@@ -83,7 +83,7 @@ h2{font-size:15px;margin:22px 0 8px}form.find{margin:0 0 14px}form.find input{wi
 .tile{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:10px 12px}.tile b{display:block;font-size:20px}.tile span{color:var(--mute);font-size:12px}\
 table{border-collapse:collapse;width:100%;background:var(--panel);border:1px solid var(--line);border-radius:var(--r);overflow:hidden}\
 th,td{padding:5px 10px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}th{color:var(--mute);font-weight:600;font-size:12px}\
-th:first-child,td:first-child{text-align:left;position:sticky;left:0;background:var(--panel)}tr:last-child td{border-bottom:0}.scroll{overflow-x:auto}\
+th:first-child,td:first-child{text-align:left;position:sticky;left:0;background:var(--panel)}tr:last-child td{border-bottom:0}.scroll{overflow-x:auto}table:has(td .txt) th:nth-child(2){text-align:left}td .txt{display:block;min-width:28ch;max-width:72ch;white-space:normal;text-align:left}\
 .tabs{display:flex;flex-wrap:wrap;gap:4px;border-bottom:1px solid var(--line);margin:10px 0 14px}.tabs a{padding:6px 12px;color:var(--mute);border-bottom:2px solid transparent}\
 .tabs a.on{color:var(--text);border-color:var(--accent);font-weight:600}\
 .badge{display:inline-block;font-size:11px;border-radius:10px;padding:1px 8px;border:1px solid var(--line);color:var(--mute)}\
@@ -392,6 +392,16 @@ pub fn price_chart(lines: &[(&str, Vec<Option<f64>>)], first: &str, last: &str) 
 
 /// One bar per session (oldest first) around a zero line: (value, colour). A missing value leaves its slot empty.
 pub fn bar_chart(bars: &[(Option<f64>, &str)], first: &str, last: &str) -> String {
+    bar_chart_scaled(bars, first, last, |max| format!("+{max:.3}"))
+}
+
+/// `bar_chart` with the scale label written by `scale` from the largest absolute value (rupiah need words, ratios need decimals).
+pub fn bar_chart_scaled(
+    bars: &[(Option<f64>, &str)],
+    first: &str,
+    last: &str,
+    scale: impl Fn(f64) -> String,
+) -> String {
     let max = bars
         .iter()
         .filter_map(|b| b.0)
@@ -418,10 +428,11 @@ pub fn bar_chart(bars: &[(Option<f64>, &str)], first: &str, last: &str) -> Strin
         ));
     }
     s.push_str(&format!(
-        "<g fill=\"currentColor\" fill-opacity=\".6\" font-size=\"11\"><text x=\"2\" y=\"11\">+{max:.3}</text><text x=\"2\" y=\"{0}\">{1}</text><text x=\"{w}\" y=\"{0}\" text-anchor=\"end\">{2}</text></g></svg>",
+        "<g fill=\"currentColor\" fill-opacity=\".6\" font-size=\"11\"><text x=\"2\" y=\"11\">{top}</text><text x=\"2\" y=\"{0}\">{1}</text><text x=\"{w}\" y=\"{0}\" text-anchor=\"end\">{2}</text></g></svg>",
         h - 4.0,
         esc(first),
-        esc(last)
+        esc(last),
+        top = esc(&scale(max))
     ));
     s
 }

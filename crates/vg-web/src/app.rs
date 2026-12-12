@@ -3,8 +3,8 @@
 use crate::pages::{self, Ladder, Run, SetupRow};
 use crate::ui::Ctx;
 use crate::{
-    brokers, coverage, evidence, financials, insider, inventory, market, movers, ownership, pipeline, retail, screener,
-    search, season, setupscreen, stalker, tape,
+    brokers, cache, coverage, evidence, financials, insider, inventory, market, movers, ownership, pipeline, retail,
+    screener, search, season, setupscreen, stalker, tape,
 };
 use crate::{txchart, valid_date, valid_ticker};
 use vg_core::contracts::Date;
@@ -12,10 +12,10 @@ use vg_core::setup::{flow_state, FlowState};
 use vg_core::technical::params::LIQUID_VALUE_IDR;
 use vg_core::technical::{adjusted_series, compute_indicators, Indicators, PriceTrend, TechParams};
 use vg_db::{queries, rows, Source};
-use vg_record::compute::{arm_counts, compute_rows, Row, HISTORY_CAP};
+use vg_record::compute::{arm_counts, Row, HISTORY_CAP};
 use vg_record::export::{fmt, parse_date};
 use vg_record::forward;
-use vg_record::load::{err, load_inputs, one};
+use vg_record::load::{err, one};
 
 pub fn banner(src: &mut dyn Source) -> String {
     let db = one(src, "SELECT current_database()").unwrap_or_else(|_| "?".into());
@@ -60,9 +60,9 @@ fn session_of(src: &mut dyn Source, date: Option<&str>) -> Result<vg_core::Date,
 
 fn home(src: &mut dyn Source, ctx: &Ctx, date: Option<&str>) -> Result<String, String> {
     let session = session_of(src, date)?;
-    let (inp, _) = load_inputs(src, session)?;
-    let rows = compute_rows(&inp);
-    let (a, b, c) = arm_counts(&rows);
+    let loaded = cache::loaded(src, session)?;
+    let rows = &loaded.rows;
+    let (a, b, c) = arm_counts(rows);
     let mut arm_a: Vec<&Row> = rows.iter().filter(|r| r.arm_a).collect();
     arm_a.sort_by(|x, y| {
         y.day_value
@@ -91,8 +91,8 @@ fn home(src: &mut dyn Source, ctx: &Ctx, date: Option<&str>) -> Result<String, S
 
 fn setups(src: &mut dyn Source, ctx: &Ctx, date: Option<&str>, arm: Option<&str>) -> Result<String, String> {
     let session = session_of(src, date)?;
-    let (inp, _) = load_inputs(src, session)?;
-    let rows = compute_rows(&inp);
+    let loaded = cache::loaded(src, session)?;
+    let rows = &loaded.rows;
     let arm = match arm {
         Some("a") => "a",
         Some("c") => "c",
@@ -104,7 +104,7 @@ fn setups(src: &mut dyn Source, ctx: &Ctx, date: Option<&str>, arm: Option<&str>
         .collect();
     shown.sort_by(|x, y| y.day_value.unwrap_or(0.0).total_cmp(&x.day_value.unwrap_or(0.0)));
     let list: Vec<SetupRow> = shown.into_iter().map(row_of).collect();
-    Ok(pages::setups(ctx, &fmt(session), arm, arm_counts(&rows), &list))
+    Ok(pages::setups(ctx, &fmt(session), arm, arm_counts(rows), &list))
 }
 
 fn ladder(src: &mut dyn Source, ticker: &str, date: &str, side: char) -> Result<Vec<Ladder>, String> {
@@ -284,8 +284,8 @@ fn stock(
 ) -> Result<Option<String>, String> {
     let session = session_of(src, date)?;
     let date = fmt(session);
-    let (inp, _) = load_inputs(src, session)?;
-    let all = compute_rows(&inp);
+    let loaded = cache::loaded(src, session)?;
+    let (inp, all) = (&loaded.inp, &loaded.rows);
     let Some(r) = all.iter().find(|r| r.ticker == ticker) else {
         return Ok(None);
     };
@@ -1285,8 +1285,8 @@ fn screener_view(src: &mut dyn Source, ctx: &Ctx, date: Option<&str>, query: &st
             q("liquid").as_deref(),
             q("sort").as_deref(),
         );
-        let (inp, _) = load_inputs(src, parse_date(&session)?)?;
-        let rows = compute_rows(&inp);
+        let loaded = cache::loaded(src, parse_date(&session)?)?;
+        let rows = &loaded.rows;
         let changes: std::collections::BTreeMap<String, f64> = session_stocks(src, &session)?
             .into_iter()
             .filter_map(|s| s.change().map(|c| (s.ticker, c)))
@@ -1294,8 +1294,8 @@ fn screener_view(src: &mut dyn Source, ctx: &Ctx, date: Option<&str>, query: &st
         page.setup = Some(pages::SetupScreen {
             filter,
             n_all: rows.len(),
-            counts: arm_counts(&rows),
-            rows: setupscreen::apply(&rows, &filter, &changes)
+            counts: arm_counts(rows),
+            rows: setupscreen::apply(rows, &filter, &changes)
                 .into_iter()
                 .map(|r| (r.clone(), changes.get(&r.ticker).copied()))
                 .collect(),

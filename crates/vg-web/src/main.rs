@@ -19,6 +19,9 @@ fn main() {
         eprintln!("vg-web: cannot listen on {addr}: {e}");
         std::process::exit(1);
     });
+    let trace = std::env::var("VG_WEB_TRACE").is_ok_and(|v| v == "1");
+    // requests are served one at a time on this thread, so a per-thread cache is shared by all of them; VG_WEB_CACHE=0 turns it off
+    vg_web::cache::enable(std::env::var("VG_WEB_CACHE").map_or(true, |v| v != "0"));
     eprintln!("vg-web: http://{addr}/ (read-only)");
     for req in server.incoming_requests() {
         let host = req
@@ -34,7 +37,24 @@ fn main() {
             let _ = req.respond(tiny_http::Response::from_string("GET only").with_status_code(405));
             continue;
         }
+        let started = std::time::Instant::now();
         let (code, html) = match PgSource::connect(&url) {
+            Ok(mut src) if trace => {
+                let mut timed = Timed {
+                    inner: &mut src,
+                    n: 0,
+                    total: std::time::Duration::ZERO,
+                };
+                let out = route(&mut timed, req.url());
+                eprintln!(
+                    "vg-web trace: {} -> {} queries {:.0} ms in the database, {:.0} ms in all",
+                    req.url(),
+                    timed.n,
+                    timed.total.as_secs_f64() * 1000.0,
+                    started.elapsed().as_secs_f64() * 1000.0
+                );
+                out
+            }
             Ok(mut src) => route(&mut src, req.url()),
             Err(e) => {
                 // the message can name the host or role: log it, do not send it
@@ -53,6 +73,35 @@ fn main() {
             res.add_header(header(name, value));
         }
         let _ = req.respond(res);
+    }
+}
+
+/// `VG_WEB_TRACE=1`: one stderr line per slow query (50 ms and up) and one per page; off by default. Only the first 90 characters of a
+/// statement are printed and statements carry no secrets (values from the URL are cleaned before they reach SQL).
+struct Timed<'a> {
+    inner: &'a mut PgSource,
+    n: usize,
+    total: std::time::Duration,
+}
+
+impl vg_db::Source for Timed<'_> {
+    fn query(&mut self, sql: &str) -> Result<vg_db::Rows, vg_db::DbError> {
+        let t = std::time::Instant::now();
+        let r = self.inner.query(sql);
+        let d = t.elapsed();
+        self.n += 1;
+        self.total += d;
+        if d.as_millis() >= 50 {
+            let head: String = sql
+                .split_whitespace()
+                .collect::<Vec<_>>()
+                .join(" ")
+                .chars()
+                .take(90)
+                .collect();
+            eprintln!("vg-web trace:   {:>5.0} ms  {head}", d.as_secs_f64() * 1000.0);
+        }
+        r
     }
 }
 

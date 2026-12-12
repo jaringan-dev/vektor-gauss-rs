@@ -44,3 +44,5 @@ Membuka dari laptop: `local/vg-tunnel` lalu `http://127.0.0.1:18088/`. Server me
 Tab Pipeline (System): lokal `local/vg load-pipeline`; di VPS jalankan dulu `sql/v2_web_role_pipeline.sql` sebagai `postgres` (izin baca `run_log` dan `feed_call_log`), dengan izin pemilik.
 
 Every table sorts in the browser when a column heading is clicked (rows shown only; nothing is fetched).
+
+Environment: `VG_WEB_CACHE=0` turns off the in-memory cache of the computed session (one session, 10 minutes, about 90 MB; keyed by the session and three row counts); `VG_WEB_TRACE=1` prints every query of 50 ms or more and one line per page to stderr.

@@ -4,6 +4,7 @@
 
 pub mod app;
 pub mod brokers;
+pub mod cache;
 pub mod coverage;
 pub mod evidence;
 pub mod financials;

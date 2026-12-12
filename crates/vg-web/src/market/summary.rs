@@ -329,7 +329,7 @@ fn actions(src: &mut dyn Source, session: &str, upcoming: bool) -> Result<String
 fn idle(src: &mut dyn Source, session: &str) -> Result<String, String> {
     let r = q(src, &format!(
         "WITH w AS (SELECT ticker, session_date, volume FROM price_bars WHERE session_date <= DATE '{session}' AND session_date > DATE '{session}' - {IDLE_WINDOW_DAYS}), \
-lt AS (SELECT ticker, max(session_date) FILTER (WHERE volume > 0) AS last_traded FROM w GROUP BY ticker), sess AS (SELECT DISTINCT session_date FROM w) \
+lt AS (SELECT ticker, max(session_date) FILTER (WHERE volume > 0) AS last_traded FROM w GROUP BY ticker), sess AS MATERIALIZED (SELECT DISTINCT session_date FROM w) \
 SELECT p.ticker, lt.last_traded::text, (SELECT count(*) FROM sess WHERE lt.last_traded IS NOT NULL AND sess.session_date > lt.last_traded), h.filed_date::text, h.is_halt::text \
 FROM w p JOIN lt ON lt.ticker = p.ticker LEFT JOIN LATERAL (SELECT filed_date, is_halt FROM trading_halts t WHERE t.ticker = p.ticker AND t.filed_date <= DATE '{session}' ORDER BY filed_date DESC, filed_at DESC LIMIT 1) h ON true \
 WHERE p.session_date = DATE '{session}' AND coalesce(p.volume, 0) = 0 ORDER BY lt.last_traded DESC NULLS LAST, p.ticker"

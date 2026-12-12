@@ -343,3 +343,7 @@ Semua tabel `vg-web` bisa diurutkan dengan mengklik judul kolom (naik, klik lagi
 ## 2026-12-12: tahap 0c, ukuran dasar kecepatan Python
 
 Diukur pasif di VPS (`run_log` baca-saja, GET ke `:8787` dan `:8088` dari dalam server). EOD biasa 18 sampai 25 menit; `compute` 10 sampai 15 detik per putaran (sekitar 2%); sisanya pengambilan data dan langkah Python lain. Dugaan "query per saham memperlambat compute" tidak terbukti. Halaman Python cepat berulang karena cache (0,02 sampai 0,22 detik; dingin sekitar 1,4); `vg-web-v2` 0,8 sampai 1,9 detik per permintaan tanpa cache. Rincian dan batasan metode di [RUST-DESIGN](spec/RUST-DESIGN.md) bagian 1a. Target belum ditetapkan.
+
+## 2026-12-12: halaman Rust dipercepat (cache hasil hitungan, query idle)
+
+Diukur dengan pelacak baru (`VG_WEB_TRACE=1`): satu query pemuatan menghabiskan 1,4 sampai 1,5 detik dari 1,9 detik per halaman; 75 ms di Postgres, sisanya di klien (240 ribu baris, 250 sesi) ditambah hitungan lengan. Perbaikan: cache satu sesi di memori (`crates/vg-web/src/cache.rs`) dan `MATERIALIZED` pada query `idle` `/market`. Hasil: halaman panas 0,01 sampai 0,08 detik, `/market` 1,27 menjadi 0,21 detik. 36 halaman dibandingkan dengan binary sebelumnya pada database yang sama: tidak ada beda. Memori proses naik sekitar 90 MB selama cache terisi. Belum dipasang di VPS.
